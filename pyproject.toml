@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
 # see the bug: https://github.com/confluentinc/confluent-kafka-python/issues/1842
-    "confluent-kafka[avro,json,protobuf]>=2.4.0,<=2.16.1",
+    "confluent-kafka[avro,json,protobuf]>=2.4.0,<=2.16.2",
     "textual>=8.0.0",
     "rich",
     "typer",
