@@ -32,7 +32,7 @@ async def test_keyboard_bindings_headless():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.pause()
-        await pilot.press("s")  # switch to settings mode
+        await pilot.press("S")  # switch to settings mode
         await pilot.pause()
         assert app.screen.__class__.__name__ == "SettingsScreen"
 
@@ -49,7 +49,7 @@ async def test_settings_screen_shows_environment_metadata():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.pause()
-        await pilot.press("s")
+        await pilot.press("S")
         await pilot.pause()
         metadata = app.screen.query_one("#settings-metadata", Static)
         content = metadata.content
@@ -79,7 +79,7 @@ async def test_active_profile_is_shown(tmp_path):
         assert str(label.content) == "dev"
         assert label.region.right == 100
         assert label.styles.color == app.current_theme.to_color_system().primary
-        await pilot.press("s")
+        await pilot.press("S")
         await pilot.pause()
         content = app.screen.query_one("#settings-metadata", Static).content
         assert "Profile:" in content
@@ -89,20 +89,33 @@ async def test_active_profile_is_shown(tmp_path):
 async def test_header_is_full_width_on_every_screen():
     """The header bar keeps the app's full width, whatever the bindings are."""
     from textual.widgets import Footer
+    from textual.widgets._footer import FooterKey
 
-    from lazy_kafka.widgets.header import AppHeader
+    from lazy_kafka.widgets.header import AppHeader, ScreenKey
 
     app = LazyKafka()
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         # dashboard, settings and logs each have a different set of bindings
-        for key in ("", "s", "L"):
+        for key, mode in (("", "dashboard"), ("S", "settings"), ("L", "logs")):
             if key:
                 await pilot.press(key)
                 await pilot.pause()
+            assert app.current_mode == mode
             header = app.screen.query_one(AppHeader)
             assert header.region.y == 0
             assert header.region.width == 120
+            # Row 1: screen switches (current one highlighted), row 2: bindings.
+            active = [k.mode for k in header.query(ScreenKey) if k.has_class("-active")]
+            assert active == [mode]
+            for screen_key in header.query(ScreenKey):
+                assert bool(screen_key.styles.text_style.bold) is (
+                    screen_key.mode == mode
+                )
+            assert header.query_one("#header-screens").region.y == 0
+            assert header.query_one(Footer).region.y == 1
+            footer_labels = {k.description for k in header.query(FooterKey)}
+            assert not footer_labels & {"Dashboard", "Settings", "Logs"}
             # One solid bar: the header paints the background, not the keys.
             assert header.styles.background.a == 1
             assert app.screen.query_one(Footer).styles.background.a == 0
@@ -130,8 +143,8 @@ async def test_switch_profile_from_command_palette(tmp_path):
     app = LazyKafka(config=Configuration.load(config_file, "base"))
     async with app.run_test(size=(110, 30)) as pilot:
         await pilot.pause()
-        await pilot.press("s")  # visit settings so its screen gets cached
-        await pilot.press("d")
+        await pilot.press("S")  # visit settings so its screen gets cached
+        await pilot.press("D")
         dashboard = app.screen
 
         app.action_switch_profile()
@@ -158,7 +171,7 @@ async def test_switch_profile_from_command_palette(tmp_path):
         assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
         assert load_last_profile(config_file) == "prod"
 
-        await pilot.press("s")
+        await pilot.press("S")
         await pilot.pause()
         assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
         content = app.screen.query_one("#settings-metadata", Static).content

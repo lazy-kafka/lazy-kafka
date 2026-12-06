@@ -122,10 +122,11 @@ class LazyKafka(App[None]):
     """A Textual app to browse kafka related stuff'n such."""
 
     BINDINGS: ClassVar[list] = [
-        ("d", "switch_mode('dashboard')", "Dashboard"),
-        ("s", "switch_mode('settings')", "Settings"),
+        # Screen switches are shown in the first `AppHeader` row (SCREEN_KEYS).
+        Binding("D", "switch_mode('dashboard')", "Dashboard", show=False),
+        Binding("S", "switch_mode('settings')", "Settings", show=False),
         ("h", "switch_mode('help')", "Help"),
-        Binding("L", "switch_mode('logs')", "Logs", show=True, priority=True),
+        Binding("L", "switch_mode('logs')", "Logs", show=False, priority=True),
     ]
     MODES: ClassVar[dict] = {
         "dashboard": DashboardScreen,

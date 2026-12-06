@@ -40,8 +40,10 @@ push modals.
 
 - One `AppHeader` (`widgets/header.py`) per screen, composed by the
   **Screen**, never by its child widgets, and no bare `Header`/`Footer`.
-  `AppHeader` is the full-width top bar: it wraps the `Footer` (bindings) and
-  shows the active profile on the right. Don't re-add `Footer`/`Header` rules
+  `AppHeader` is the full-width, two-row top bar: row 1 holds the screen
+  switch keys (`SCREEN_KEYS`: `D`/`S`/`L`, bound in `LazyKafka` with
+  `show=False`) and the active profile on the right; row 2 wraps the `Footer`
+  (all other bindings). Screen switch keys are capitals. Don't re-add `Footer`/`Header` rules
   to `style.tcss`: app CSS overrides `AppHeader`'s `DEFAULT_CSS` (docked
   siblings overlap instead of stacking).
 - `set_focus` exists on App/Screen only. On a widget use `widget.focus()`.
