@@ -124,6 +124,9 @@ class KafkaClient:
     MESSAGE_POLL_TIMEOUT_SECONDS = 1.0
     WATERMARK_TIMEOUT_SECONDS = 10.0
     MAX_CONSUMER_POLL = 100
+    # Consecutive empty polls after which `better_consume_n` gives up and
+    # returns what it has read so far.
+    MAX_IDLE_POLLS = 10
 
     def __init__(
         self,
@@ -333,8 +336,8 @@ class KafkaClient:
         # Assign consumer to all these partitions at the calculated offsets
         partition_assignments = []
         for partition, (start_offset, high_offset) in partition_offsets.items():
-            if start_offset == 0 and high_offset == 0:
-                # Do not append it to topic list
+            if start_offset >= high_offset:
+                # Nothing to read: empty, or all messages deleted (retention)
                 continue
             tp = TopicPartition(partition.topic, partition.partition, start_offset)
             partition_assignments.append(tp)
@@ -346,11 +349,23 @@ class KafkaClient:
         message_count = 0
         max_messages_total = n
 
+        idle_polls = 0
         while message_count < max_messages_total:
             # Poll for message
             try:
                 msg = self.poll()
-            except (NoMessagesError, MessageRetriableError):
+            except (NoMessagesError, MessageRetriableError, OffsetInvalidError):
+                # OffsetInvalidError: positions are unknown until the first
+                # fetch completes (e.g. slow broker); keep polling, bounded.
+                idle_polls += 1
+                if idle_polls >= self.MAX_IDLE_POLLS:
+                    _LOGGER.warning(
+                        "No messages from %r after %d polls; showing %d message(s)",
+                        topic,
+                        idle_polls,
+                        len(messages),
+                    )
+                    break
                 # No message within timeout - check if we've reached the end of all partitions
                 # TODO: move this into a member function -> all_done vs not
                 #       can be challenging, should partition state be attached to the KafkaClient???
@@ -389,6 +404,7 @@ class KafkaClient:
                     print(f"Consumer error: {msg.error()}")
                     continue
 
+            idle_polls = 0
             # Process message
             messages.append(LazyKafkaMessage.from_confluent_kafka(msg))
             message_count += 1

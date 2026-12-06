@@ -106,7 +106,17 @@ class TopicDetailsWidget(WidgetWithDataTable[KafkaMessageId, list[LazyKafkaMessa
             data_table: DataTable instance to be updated.
         """
         data_table.loading = display_load
-        _response = await self.hook.asubjects(self.topic)
+        try:
+            _response = await self.hook.asubjects(self.topic)
+        except Exception as exc:
+            _LOGGER.error("Reading messages from %r failed", self.topic, exc_info=exc)
+            self.notify(
+                f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
+                title=f"Cannot read {self.topic}",
+                severity="error",
+            )
+            data_table.loading = False
+            return
         self.subjects = self.subject_to_table(_response)
         _LOGGER.debug("self.subjects is None: %s", self.subjects is None)
         for k, v in self.subjects.items():
