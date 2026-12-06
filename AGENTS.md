@@ -38,9 +38,12 @@ push modals.
 
 ### Screen/widget conventions (consistency rules)
 
-- One `Footer` per screen, composed by the **Screen**, never by its child
-  widgets. `style.tcss` docks `Footer` to `top`, so duplicate footers stack
-  into a doubled header bar.
+- One `AppHeader` (`widgets/header.py`) per screen, composed by the
+  **Screen**, never by its child widgets, and no bare `Header`/`Footer`.
+  `AppHeader` is the full-width top bar: it wraps the `Footer` (bindings) and
+  shows the active profile on the right. Don't re-add `Footer`/`Header` rules
+  to `style.tcss`: app CSS overrides `AppHeader`'s `DEFAULT_CSS` (docked
+  siblings overlap instead of stacking).
 - `set_focus` exists on App/Screen only. On a widget use `widget.focus()`.
 - Every `DataTable`: construct with `cursor_type="row", zebra_stripes=True`,
   give it `background: $background` (not `$surface`), transparent header,

@@ -5,12 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from pathlib import Path
-from typing import Annotated
 
 import typer
 
-from lazy_kafka.config import Configuration
+from lazy_kafka._cli_options import ConfigFileOption, ProfileOption, load_config
 from lazy_kafka.connect import Connect, ConnectionRefusedError, ConnectorData
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,15 +22,8 @@ app = typer.Typer()
 @app.callback(invoke_without_command=True)
 def connectors(
     ctx: typer.Context,
-    config_file: Annotated[
-        Path | None,
-        typer.Option(
-            "--config-file",
-            "-f",
-            help="Path to lazy-kafka config file.",
-            rich_help_panel="[i][green]Customization and Utils[/]",
-        ),
-    ] = None,
+    config_file: ConfigFileOption = None,
+    profile: ProfileOption = None,
 ):
     """Print the status of all Kafka [b]connectors[/] as a JSON list.
 
@@ -41,11 +32,7 @@ def connectors(
     """
     if ctx.invoked_subcommand is not None:
         return
-    if config_file is None:
-        # Tolerate a missing user config; fall back to defaults.
-        cfg = Configuration.from_local_config()
-    else:
-        cfg = Configuration.from_toml(config_file)
+    cfg = load_config(ctx, config_file, profile)
     try:
         client = Connect(cfg.connect)
     except (ConnectionRefusedError, AssertionError) as exc:

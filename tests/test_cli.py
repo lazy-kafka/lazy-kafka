@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -87,32 +87,157 @@ class TestCLIIntegration:
 class TestMainEntryPoint:
     """Tests for main entry point."""
 
-    def test_main_with_args_calls_cli(self) -> None:
-        """Test that main calls CLI when args are provided."""
-        with patch("lazy_kafka.__main__.sys") as mock_sys:
-            mock_sys.argv = ["lazy-kafka", "--version"]
+    def test_main_calls_cli(self) -> None:
+        """Test that main delegates to the CLI app (which may start the TUI)."""
+        with patch("lazy_kafka.cli.app") as mock_app:
+            from lazy_kafka.__main__ import main
 
-            with patch("lazy_kafka.cli.app") as mock_app:
-                from lazy_kafka.__main__ import main
+            main()
+            assert mock_app.called
 
-                main()
-                assert mock_app.called
+    def test_no_subcommand_runs_tui(self, tmp_path) -> None:
+        """Without a sub-command the TUI starts, honouring -f/-p."""
+        from typer.testing import CliRunner
 
-    def test_main_without_args_runs_tui(self) -> None:
-        """Test that main runs TUI when no args are provided."""
-        with patch("lazy_kafka.__main__.sys") as mock_sys:
-            mock_sys.argv = ["lazy-kafka"]
+        config_file = tmp_path / "c.toml"
+        config_file.write_text('[kafka]\ngroup_id = "g"\n[profiles.base]\n')
+        (tmp_path / "c.dev.toml").write_text('[kafka]\ngroup_id = "dev"\n')
 
-            with patch("lazy_kafka.__main__.LazyKafka") as mock_tui:
-                mock_instance = MagicMock()
-                mock_tui.return_value = mock_instance
+        with patch("lazy_kafka.__main__.run_tui") as run_tui:
+            result = CliRunner().invoke(app, ["-f", str(config_file), "-p", "dev"])
+        assert result.exit_code == 0, result.output
+        (config,) = run_tui.call_args.args
+        assert config.profile == "dev"
+        assert config.kafka.group_id == "dev"
 
-                with patch("lazy_kafka.__main__.logging"):
-                    from lazy_kafka.__main__ import main
+    def test_unknown_profile_exits_with_error(self, tmp_path) -> None:
+        from typer.testing import CliRunner
 
-                    main()
-                    # TUI should be instantiated
-                    assert mock_tui.called or mock_instance.run.called
+        config_file = tmp_path / "c.toml"
+        config_file.write_text("[profiles.base]\n")
+        with patch("lazy_kafka.__main__.run_tui") as run_tui:
+            result = CliRunner().invoke(app, ["-f", str(config_file), "-p", "nope"])
+        assert result.exit_code == 1
+        assert "nope" in result.output
+        assert not run_tui.called
+
+
+class TestProfileOption:
+    """`-p/--profile` and `LAZY_KAFKA_PROFILE` through the real CLI."""
+
+    @pytest.fixture
+    def config_file(self, tmp_path):
+        config_file = tmp_path / ".lazy-kafka.toml"
+        config_file.write_text(
+            '[kafka]\nbootstrap_servers = "localhost:9092"\n'
+            '[connect]\nhost = "http://localhost:8083"\n[profiles.base]\n'
+        )
+        for name in ("test", "prod"):
+            (tmp_path / f".lazy-kafka.{name}.toml").write_text(
+                f'[kafka]\nbootstrap_servers = "{name}.acme.com:9092"\n'
+                f'[connect]\nhost = "http://{name}.acme.com:8083"\n'
+            )
+        return config_file
+
+    @pytest.mark.parametrize(
+        ("env", "args", "default_profile", "expected"),
+        [
+            pytest.param({}, [], None, "base", id="nothing-set"),
+            pytest.param({}, [], "test", "test", id="file"),
+            pytest.param({}, ["-p", "prod"], "test", "prod", id="cli-over-file"),
+            pytest.param(
+                {"LAZY_KAFKA_PROFILE": "prod"},
+                ["--profile", "test"],
+                "test",
+                "prod",
+                id="env-over-cli-and-file",
+            ),
+        ],
+    )
+    def test_tui_profile_precedence(
+        self, config_file, env, args, default_profile, expected
+    ) -> None:
+        from typer.testing import CliRunner
+
+        if default_profile:
+            config_file.write_text(
+                f'default_profile = "{default_profile}"\n' + config_file.read_text()
+            )
+        with patch("lazy_kafka.__main__.run_tui") as run_tui:
+            result = CliRunner().invoke(app, ["-f", str(config_file), *args], env=env)
+        assert result.exit_code == 0, result.output
+        (config,) = run_tui.call_args.args
+        assert config.profile == expected
+        host = "localhost" if expected == "base" else f"{expected}.acme.com"
+        assert config.kafka.bootstrap_servers == f"{host}:9092"
+
+    @pytest.mark.parametrize(
+        ("args", "env", "expected_host"),
+        [
+            pytest.param(
+                ["-p", "prod", "connectors"],
+                {},
+                "http://prod.acme.com:8083",
+                id="global",
+            ),
+            pytest.param(
+                ["connectors", "-p", "test"],
+                {},
+                "http://test.acme.com:8083",
+                id="local",
+            ),
+            pytest.param(
+                ["connectors", "-p", "test"],
+                {"LAZY_KAFKA_PROFILE": "prod"},
+                "http://prod.acme.com:8083",
+                id="env-over-local",
+            ),
+        ],
+    )
+    def test_subcommand_profile(
+        self, config_file, monkeypatch, args, env, expected_host
+    ) -> None:
+        from typer.testing import CliRunner
+
+        seen = []
+
+        class _FakeConnect:
+            def __init__(self, config):
+                seen.append(config)
+
+            async def alist(self):
+                return {}
+
+        monkeypatch.setattr(
+            "lazy_kafka.plugins.kafka_connect.cli.Connect", _FakeConnect
+        )
+        result = CliRunner().invoke(app, ["-f", str(config_file), *args], env=env)
+        assert result.exit_code == 0, result.output
+        assert [c.host for c in seen] == [expected_host]
+
+
+class TestProfilesCli:
+    """Tests for `lazy-kafka profiles`."""
+
+    def test_lists_profiles_and_marks_active(self, tmp_path) -> None:
+        from typer.testing import CliRunner
+
+        config_file = tmp_path / "c.toml"
+        config_file.write_text(
+            'default_profile = "dev"\n[profiles.base]\n[profiles.dev]\n'
+        )
+        (tmp_path / "c.prod.toml").write_text("")
+
+        result = CliRunner().invoke(app, ["profiles", "-f", str(config_file)])
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert [line[2:].split()[0] for line in lines] == ["base", "dev", "prod"]
+        assert lines[1].startswith("* dev")
+
+        result = CliRunner().invoke(
+            app, ["-f", str(config_file), "-p", "prod", "profiles"]
+        )
+        assert result.output.splitlines()[2].startswith("* prod")
 
 
 class TestPluginCLI:

@@ -37,6 +37,7 @@ I started this project quite a while ago and haven't really worked on it all tha
 ## Table of Contents
 
 - [Installation](#installation)
+- [Configuration](#configuration)
 - [License](#license)
 
 ## Installation
@@ -44,6 +45,48 @@ I started this project quite a while ago and haven't really worked on it all tha
 ```console
 pip install lazy-kafka
 ```
+
+## Configuration
+
+`lazy-kafka` reads `~/.config/.lazy-kafka.toml` (override with `-f/--config-file`).
+Top-level values are the **base** configuration; profiles override parts of it:
+
+```toml
+[kafka]
+bootstrap_servers = "localhost:9092"
+
+[registry]
+host = "http://localhost:8081"
+
+# Optional: profile used when none is given on the command line.
+# default_profile = "dev"
+
+[profiles.base]  # keep this: `base` uses the values above as they are
+
+[profiles.dev.kafka]
+bootstrap_servers = "dev-kafka:9092"
+```
+
+Profiles can also live in files next to the config file, named
+`<config stem>.<profile>.toml` (e.g. `~/.config/.lazy-kafka.prod.toml`), with the
+same layout as the base file. If a profile is defined both inline and as a file,
+the file is applied last. Overrides are deep-merged: only the keys you set change.
+
+Pick a profile with `-p/--profile`, for the TUI and the CLI:
+
+```console
+lazy-kafka -p dev                  # TUI
+lazy-kafka -p prod connectors      # CLI
+lazy-kafka profiles                # list profiles, `*` marks the one in use
+```
+
+Profile precedence: `LAZY_KAFKA_PROFILE` env var > `--profile` > `default_profile`
+from the config file > last used profile (remembered per config file in
+`$XDG_STATE_HOME/lazy-kafka/state.json`) > `base`.
+
+Inside the TUI, open the command palette (`ctrl+p`) and run **Switch profile**
+to change profiles on the fly. The active profile is shown in the top-right
+corner, and the choice is remembered as the last used profile.
 
 ## License
 

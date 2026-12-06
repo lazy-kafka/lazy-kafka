@@ -3,24 +3,25 @@ from __future__ import annotations
 import importlib.metadata
 import logging
 import platform
-import sys
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
+from textual.command import SimpleCommand
 from textual.css.query import NoMatches
+from textual.reactive import reactive
 from textual.screen import Screen
 
 import lazy_kafka
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from textual.css.types import CSSPathType
     from textual.driver import Driver
 from textual.widgets import (
-    Footer,
-    Header,
     Label,
     Pretty,
     Static,
@@ -28,10 +29,11 @@ from textual.widgets import (
     Tabs,
 )
 
-from lazy_kafka.config import Configuration
+from lazy_kafka.config import BASE_PROFILE, Configuration, Profile
 from lazy_kafka.plugin import iter_plugins, load_builtin_plugins
 from lazy_kafka.theme import frog_theme
 from lazy_kafka.widgets._logs import LogHandler, LogsScreen
+from lazy_kafka.widgets.header import AppHeader
 from lazy_kafka.widgets.switcher import ContentSwitcher
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +52,7 @@ class SettingsScreen(Screen):
                     f"  [bold]Textual:[/]      [green]{importlib.metadata.version('textual')}[/]",
                     f"  [bold]Platform:[/]     [green]{platform.platform()}[/]",
                     f"  [bold]Config file:[/]  [yellow]{self.app._configuration_file.absolute()}[/]",
+                    f"  [bold]Profile:[/]      [yellow]{self.app.lazy_kafka_config.profile}[/]",
                 ]
             ),
             id="settings-metadata",
@@ -58,7 +61,7 @@ class SettingsScreen(Screen):
         metadata.add_class("has-border")
         yield metadata
         yield Pretty(self.app.lazy_kafka_config)
-        yield Footer()
+        yield AppHeader()
 
 
 class DashboardScreen(Screen):
@@ -80,7 +83,7 @@ class DashboardScreen(Screen):
             "Application failed to load configuration."
         )
 
-        yield Header()
+        yield AppHeader(show_command_palette=False)
 
         plugins = list(iter_plugins())
         # TODO: panels should be lazy-mounted so their load_data only runs when
@@ -98,7 +101,6 @@ class DashboardScreen(Screen):
                     if isinstance(result, str)
                     else result
                 )
-        yield Footer(show_command_palette=False)
 
     def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
         """Handle TabActivated message sent by Tabs.
@@ -133,6 +135,13 @@ class LazyKafka(App[None]):
 
     CSS_PATH = "style.tcss"
 
+    # Modes whose screens are built from the configuration; rebuilt when the
+    # profile changes.
+    _CONFIG_MODES: ClassVar[tuple[str, ...]] = ("dashboard", "settings")
+
+    active_profile: reactive[str] = reactive("")
+    """Name of the active configuration profile (shown in `AppHeader`)."""
+
     def __init__(
         self,
         driver_class: type[Driver] | None = None,
@@ -140,12 +149,14 @@ class LazyKafka(App[None]):
         watch_css: bool = False,
         ansi_color: bool = False,
         log_handler: LogHandler | None = None,
+        config: Configuration | None = None,
     ):
-        try:
-            self.lazy_kafka_config = Configuration.from_local_config()
-        except Exception:  # noqa: BLE001 - any config failure falls back to defaults
-            # Use default config if loading fails
-            self.lazy_kafka_config = Configuration()
+        if config is None:
+            try:
+                config = Configuration.load(remember=False)
+            except Exception:  # noqa: BLE001 - any config failure falls back to defaults
+                config = Configuration()
+        self.lazy_kafka_config = config
 
         load_builtin_plugins()
 
@@ -155,6 +166,7 @@ class LazyKafka(App[None]):
         self.log_handler = log_handler or LogHandler(max_entries=max_entries)
 
         super().__init__(driver_class, css_path, watch_css, ansi_color)
+        self.active_profile = config.profile
 
     @cached_property
     def _configuration_file(self) -> Path:
@@ -164,7 +176,9 @@ class LazyKafka(App[None]):
         """Load action before anything visible happens."""
         try:
             # Reload configuration from file to get any updates
-            config = Configuration.from_toml(self._configuration_file)
+            config = Configuration.from_toml(
+                self._configuration_file, profile=self.lazy_kafka_config.profile
+            )
             _LOGGER.debug("app config: %s", config)
 
             # Update the stored config
@@ -184,44 +198,94 @@ class LazyKafka(App[None]):
         self.theme = "frog"
         self.switch_mode("dashboard")
 
-
-def main():
-    """Run the TUI main entrypoint to the TUI and CLI."""
-    if len(sys.argv) <= 1:
-        # Load configuration first to get settings
-        try:
-            config = Configuration.from_local_config()
-        except Exception:  # noqa: BLE001 - any config failure falls back to defaults
-            config = Configuration()
-
-        # Create log handler with configured settings BEFORE setting up basicConfig
-        max_entries = getattr(config, "max_log_entries", 1000)
-        log_handler = LogHandler(max_entries=max_entries)
-
-        # Route all log records into the in-app log handler (displayed on the
-        # Logs screen, filtered at display level). No console handler here:
-        # anything attached before app.run() would print straight to the
-        # terminal and pollute the TUI's own output.
-        logging.basicConfig(
-            level="NOTSET",
-            handlers=[log_handler],
-            force=True,
+    def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield from super().get_system_commands(screen)
+        yield SystemCommand(
+            "Switch profile",
+            f"Change the configuration profile (current: {self.active_profile})",
+            self.action_switch_profile,
         )
 
-        # Set the logging level for the root logger
-        logging.getLogger().setLevel("NOTSET")
+    @staticmethod
+    def _profile_location(profile: Profile, config_file: Path) -> str:
+        """Where a profile comes from, shown under its name in the palette."""
+        if profile.name == BASE_PROFILE:
+            return "default"
+        return ", ".join(
+            str(config_file) if source == "inline" else source
+            for source in profile.sources
+        )
 
-        # Create the app with the pre-configured log handler
-        app = LazyKafka(log_handler=log_handler)
+    def action_switch_profile(self) -> None:
+        """Pick a profile from the command palette."""
+        try:
+            profiles = Configuration.available_profiles(self._configuration_file)
+        except Exception as exc:  # noqa: BLE001 - report, never crash the TUI
+            self.notify(str(exc), title="Cannot read profiles", severity="error")
+            return
+        self.search_commands(
+            [
+                SimpleCommand(
+                    f"{name} (current)" if name == self.active_profile else name,
+                    partial(self.switch_profile, name),
+                    self._profile_location(profile, self._configuration_file),
+                )
+                for name, profile in profiles.items()
+            ],
+            placeholder="Switch to profile…",
+        )
 
-        # Store config reference for use in on_load
-        app.lazy_kafka_config = config
+    async def switch_profile(self, name: str) -> None:
+        """Reload the configuration with profile ``name`` and rebuild the UI."""
+        if name == self.active_profile:
+            return
+        try:
+            config = self.lazy_kafka_config.with_profile(name)
+        except Exception as exc:  # noqa: BLE001 - report, never crash the TUI
+            self.notify(str(exc), title="Cannot switch profile", severity="error")
+            return
+        _LOGGER.info("Switching to profile %r", name)
+        self.lazy_kafka_config = config
+        self.log_handler.set_max_entries(config.max_log_entries)
+        self.active_profile = config.profile
 
-        app.run()
-    else:
-        from lazy_kafka.cli import app
+        for mode in self._CONFIG_MODES:
+            if mode == self.current_mode:
+                # Drop screens opened on top (e.g. topic details) built from
+                # the old configuration, then rebuild the base screen in place.
+                while len(self.screen_stack) > 1:
+                    await self.pop_screen()
+                await self.screen.recompose()
+            else:
+                # Rebuilt lazily on the next visit.
+                await self.remove_mode(mode)
+                self.add_mode(mode, self.MODES[mode])
+        self.notify(f"Switched to profile [b]{name}[/]")
 
-        app()
+
+def run_tui(config: Configuration) -> None:
+    """Run the TUI with an already loaded configuration."""
+    log_handler = LogHandler(max_entries=config.max_log_entries)
+
+    # Route all log records into the in-app log handler (displayed on the
+    # Logs screen, filtered at display level). No console handler here:
+    # anything attached before app.run() would print straight to the
+    # terminal and pollute the TUI's own output.
+    logging.basicConfig(
+        level="NOTSET",
+        handlers=[log_handler],
+        force=True,
+    )
+    logging.getLogger().setLevel("NOTSET")
+
+    LazyKafka(log_handler=log_handler, config=config).run()
+
+
+def main():
+    """Run the main entrypoint: the TUI without a sub-command, else the CLI."""
+    from lazy_kafka.cli import app
+
+    app()
 
 
 if __name__ == "__main__":

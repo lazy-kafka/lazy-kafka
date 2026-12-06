@@ -19,6 +19,13 @@ from lazy_kafka.config import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _isolated_profile_state(tmp_path_factory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the "last used profile" memory out of the user's real state dir."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("state")))
+    monkeypatch.delenv("LAZY_KAFKA_PROFILE", raising=False)
+
+
 # Fixtures for configuration
 @pytest.fixture
 def kafka_config() -> KafkaConfiguration:

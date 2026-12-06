@@ -64,6 +64,107 @@ async def test_settings_screen_shows_environment_metadata():
         assert len(app.screen.query(Footer)) == 1
 
 
+async def test_active_profile_is_shown(tmp_path):
+    """The active profile shows in the header's right corner and on settings."""
+    from textual.widgets import Label, Static
+
+    from lazy_kafka.config import Configuration
+
+    config_file = tmp_path / "c.toml"
+    config_file.write_text("[profiles.base]\n[profiles.dev]\n")
+    app = LazyKafka(config=Configuration.load(config_file, "dev"))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        label = app.screen.query_one("#header-profile", Label)
+        assert str(label.content) == "dev"
+        assert label.region.right == 100
+        assert label.styles.color == app.current_theme.to_color_system().primary
+        await pilot.press("s")
+        await pilot.pause()
+        content = app.screen.query_one("#settings-metadata", Static).content
+        assert "Profile:" in content
+        assert "dev" in content
+
+
+async def test_header_is_full_width_on_every_screen():
+    """The header bar keeps the app's full width, whatever the bindings are."""
+    from textual.widgets import Footer
+
+    from lazy_kafka.widgets.header import AppHeader
+
+    app = LazyKafka()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        # dashboard, settings and logs each have a different set of bindings
+        for key in ("", "s", "L"):
+            if key:
+                await pilot.press(key)
+                await pilot.pause()
+            header = app.screen.query_one(AppHeader)
+            assert header.region.y == 0
+            assert header.region.width == 120
+            # One solid bar: the header paints the background, not the keys.
+            assert header.styles.background.a == 1
+            assert app.screen.query_one(Footer).styles.background.a == 0
+            assert len(app.screen.query(Footer)) == 1
+
+
+async def test_switch_profile_from_command_palette(tmp_path):
+    """`Switch profile` lists profiles with their location and rebuilds the UI."""
+    from textual.command import CommandList, CommandPalette
+    from textual.widgets import Label, Static
+
+    from lazy_kafka.config import Configuration, load_last_profile
+
+    config_file = tmp_path / "c.toml"
+    # Unreachable hosts: panels fail fast instead of touching real services.
+    config_file.write_text(
+        '[kafka]\nbootstrap_servers = "127.0.0.1:1"\ngroup_id = "base-group"\n'
+        '[connect]\nhost = "http://127.0.0.1:1"\n'
+        '[registry]\nhost = "http://127.0.0.1:1"\n'
+        "[profiles.base]\n[profiles.test.kafka]\ngroup_id = 'test-group'\n"
+    )
+    sidecar = tmp_path / "c.prod.toml"
+    sidecar.write_text('[kafka]\ngroup_id = "prod-group"\n')
+
+    app = LazyKafka(config=Configuration.load(config_file, "base"))
+    async with app.run_test(size=(110, 30)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")  # visit settings so its screen gets cached
+        await pilot.press("d")
+        dashboard = app.screen
+
+        app.action_switch_profile()
+        await pilot.pause()
+        palette = app.screen
+        assert isinstance(palette, CommandPalette)
+        await pilot.pause(0.3)
+        options = palette.query_one(CommandList)
+        prompts = [
+            str(options.get_option_at_index(i).prompt)
+            for i in range(options.option_count)
+        ]
+        assert prompts == [
+            "base (current)\ndefault",
+            f"test\n{config_file}",
+            f"prod\n{sidecar}",
+        ]
+
+        await pilot.press(*"prod", "enter")
+        await pilot.pause(0.3)
+        assert app.screen is dashboard  # rebuilt in place
+        assert app.active_profile == "prod"
+        assert app.lazy_kafka_config.kafka.group_id == "prod-group"
+        assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
+        assert load_last_profile(config_file) == "prod"
+
+        await pilot.press("s")
+        await pilot.pause()
+        assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
+        content = app.screen.query_one("#settings-metadata", Static).content
+        assert "prod" in content
+
+
 async def test_logs_screen_headless():
     """Pressing L must switch to the logs screen without raising (# set_focus)."""
     app = LazyKafka()

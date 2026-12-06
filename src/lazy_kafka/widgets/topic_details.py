@@ -15,8 +15,6 @@ from textual.reactive import Reactive, reactive
 from textual.screen import ModalScreen
 from textual.widgets import (
     DataTable,
-    Footer,
-    Header,
     Label,
     Sparkline,
 )
@@ -26,6 +24,7 @@ from lazy_kafka.topic import KafkaTopicDetailsClient, LazyKafkaMessage
 from lazy_kafka.utils import get_current_time, timestamp_histogram
 from lazy_kafka.widgets._status import Status
 from lazy_kafka.widgets.common import WidgetWithDataTable
+from lazy_kafka.widgets.header import AppHeader
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,11 +48,10 @@ class TopicDetails(ModalScreen):
         # self.data_auto_refresh = False
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield AppHeader(show_command_palette=False)
         with Vertical(classes="has-scroll"):
             yield Sparkline(id="message-distribution", summary_function=max)
             yield TopicDetailsWidget((self.hook), self.topic, classes="has-border")
-        yield Footer(show_command_palette=False)
 
 
 KafkaMessageId = str
