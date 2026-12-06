@@ -81,6 +81,32 @@ on a 0.1s interval but skips the rebuild when the filtered entry set and
 level are unchanged; row keys are `f"log-{id(entry)}"` and selection/cursor
 are preserved across rebuilds.
 
+### Error handling (never crash on user actions)
+
+Crashing the app on a recoverable error is a bug: the user clicks again and
+it crashes again. Rules:
+
+- Every unexpected exception is written to an error report
+  (`lazy_kafka/errors.py`: `$XDG_STATE_HOME/lazy-kafka/errors/error-*.log`,
+  last `MAX_ERROR_REPORTS` kept) and the user is shown the message **and the
+  report path**.
+- Recoverable (an action/load failed, UI intact): report and keep running.
+  Catch it where you can restore the UI (e.g. stop `loading`) and call
+  `notify_error(widget, exc, title=...)`. Failed `@work` workers are
+  recoverable by default: `LazyKafka._handle_exception` turns `WorkerFailed`
+  into `notify_error`. Do **not** use `@work(exit_on_error=False)` — it
+  silently swallows the error (worker state changes don't bubble to the app).
+- I/O (Kafka, HTTP, files) triggered by the user runs in a worker, never
+  directly in a message/action handler: an exception in a handler kills that
+  widget's message loop, so it is treated as fatal.
+- Fatal (anything else): exiting is fine, but only after the report is
+  written; `run_tui` prints the path, `main()` does the same for CLI errors.
+- Expected conditions (empty topic, unknown offsets before the first fetch,
+  retriable broker errors) are not errors: handle them, bounded (no endless
+  polling).
+- Tests: test fakes must implement what the widgets call; a missing method
+  now surfaces as a failure instead of being swallowed.
+
 ### Testing the TUI
 
 - Headless testing uses Textual's Pilot: `async with app.run_test(size=...)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -94,6 +95,24 @@ class TestMainEntryPoint:
 
             main()
             assert mock_app.called
+
+    def test_unexpected_error_is_reported(self, capsys) -> None:
+        """An unhandled error prints a short message and the report path."""
+        import pytest
+
+        from lazy_kafka.__main__ import main
+
+        with (
+            patch("lazy_kafka.cli.app", side_effect=RuntimeError("kaputt")),
+            pytest.raises(SystemExit) as exit_info,
+        ):
+            main()
+
+        assert exit_info.value.code == 1
+        err = capsys.readouterr().err
+        assert "unexpected error: RuntimeError: kaputt" in err
+        report = err.split("Error report: ")[1].strip()
+        assert "RuntimeError: kaputt" in Path(report).read_text()
 
     def test_no_subcommand_runs_tui(self, tmp_path) -> None:
         """Without a sub-command the TUI starts, honouring -f/-p."""

@@ -366,7 +366,7 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
         except KeyError as e:
             _LOGGER.error("Something went wrong.", exc_info=e)
 
-    @work(exclusive=True, exit_on_error=False)
+    @work(exclusive=True)
     async def on_widget_with_data_table_selected(
         self, message: WidgetWithDataTable.Selected
     ) -> None:

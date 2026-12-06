@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import logging
 import platform
+import sys
 from functools import cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -13,6 +14,7 @@ from textual.command import SimpleCommand
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.screen import Screen
+from textual.worker import WorkerFailed
 
 import lazy_kafka
 
@@ -30,6 +32,7 @@ from textual.widgets import (
 )
 
 from lazy_kafka.config import BASE_PROFILE, Configuration, Profile
+from lazy_kafka.errors import describe, notify_error, write_error_report
 from lazy_kafka.plugin import iter_plugins, load_builtin_plugins
 from lazy_kafka.theme import frog_theme
 from lazy_kafka.widgets._logs import LogHandler, LogsScreen
@@ -168,6 +171,8 @@ class LazyKafka(App[None]):
 
         super().__init__(driver_class, css_path, watch_css, ansi_color)
         self.active_profile = config.profile
+        self.crash_report: Path | None = None
+        """Report of the fatal error that ended the app, if any."""
 
     @cached_property
     def _configuration_file(self) -> Path:
@@ -198,6 +203,21 @@ class LazyKafka(App[None]):
         self.register_theme(frog_theme)
         self.theme = "frog"
         self.switch_mode("dashboard")
+
+    def _handle_exception(self, error: Exception) -> None:
+        """Report unhandled exceptions; only exit when the UI can't recover.
+
+        A failed worker (background task, e.g. loading data) leaves the UI
+        intact: report it and keep running. Anything else broke a widget's
+        message loop, so exit — after writing an error report.
+        """
+        if isinstance(error, WorkerFailed) and isinstance(error.error, Exception):
+            notify_error(self, error.error, title="Background task failed")
+            return
+        self.crash_report = write_error_report(
+            error, context="fatal: unhandled exception in the TUI"
+        )
+        super()._handle_exception(error)
 
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
         yield from super().get_system_commands(screen)
@@ -279,14 +299,28 @@ def run_tui(config: Configuration) -> None:
     )
     logging.getLogger().setLevel("NOTSET")
 
-    LazyKafka(log_handler=log_handler, config=config).run()
+    app = LazyKafka(log_handler=log_handler, config=config)
+    app.run()
+    if app.crash_report is not None:
+        print(
+            f"\nlazy-kafka crashed. Error report: {app.crash_report}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 def main():
     """Run the main entrypoint: the TUI without a sub-command, else the CLI."""
     from lazy_kafka.cli import app
 
-    app()
+    try:
+        app()
+    except Exception as error:  # noqa: BLE001 - last resort: report, don't dump
+        path = write_error_report(error, context="fatal: unhandled exception")
+        print(f"lazy-kafka: unexpected error: {describe(error)}", file=sys.stderr)
+        if path:
+            print(f"Error report: {path}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

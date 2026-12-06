@@ -10,6 +10,7 @@ Thank you for your interest in contributing to lazy-kafka! This document provide
 - [Getting Started](#-getting-started)
 - [Development Setup](#-development-setup)
 - [Pull Request Guidelines](#-pull-request-guidelines)
+- [Engineering Guidelines](#-engineering-guidelines)
 - [Testing](#-testing)
 - [Documentation](#-documentation)
 - [Labeling Issues](#-labeling-issues)
@@ -167,6 +168,33 @@ Examples:
 - `fix: handle None messages in consumer`
 - `docs: update README with usage examples`
 - `test: add unit tests for config module`
+
+---
+
+## 🧱 Engineering Guidelines
+
+### Error Handling: Don't Crash the App
+
+A crash on a recoverable error is a bug, not an acceptable outcome: the user
+retries and it crashes again.
+
+- **Always leave a trace.** Unexpected exceptions are written to an error
+  report (`$XDG_STATE_HOME/lazy-kafka/errors/`, default
+  `~/.local/state/lazy-kafka/errors/`), and the user sees the error message
+  together with the report path.
+- **Recoverable errors keep the app running.** If an action or data load
+  fails, restore the UI and show the error with
+  `lazy_kafka.errors.notify_error(...)`. Failing background workers
+  (`@work`) are reported this way automatically; don't silence them with
+  `exit_on_error=False`.
+- **Do I/O in workers**, not directly in event/action handlers.
+- **Fatal errors may exit**, but only after writing the report; the path is
+  printed to the terminal.
+- **Expected states aren't errors.** Empty topics, offsets not known yet,
+  retriable broker errors etc. are handled, with bounded retries.
+
+See [AGENTS.md](AGENTS.md#error-handling-never-crash-on-user-actions) for the
+implementation details.
 
 ---
 
@@ -431,7 +459,8 @@ When reporting a bug:
    - Lazy-Kafka version
    - Steps to reproduce
    - Expected vs actual behavior
-   - Error messages (full traceback)
+   - Error messages (full traceback) — attach the error report file whose
+     path lazy-kafka showed (`~/.local/state/lazy-kafka/errors/`)
 3. **Use the bug report template**
 
 ---

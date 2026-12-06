@@ -17,6 +17,50 @@ from lazy_kafka.widgets.common import (
 )
 
 
+async def test_failed_background_task_is_reported_not_fatal():
+    """A failing worker shows the error + report path; the app keeps running."""
+    from lazy_kafka.errors import error_reports_dir
+
+    async def fail() -> None:
+        raise ValueError("broker [unreachable]")
+
+    app = LazyKafka()
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        worker = app.run_worker(fail())
+        await pilot.pause(0.2)
+        assert worker.is_finished
+        assert app.is_running
+        assert app.crash_report is None
+        (report,) = error_reports_dir().glob("error-*.log")
+        assert "ValueError: broker [unreachable]" in report.read_text()
+        (notification,) = app._notifications
+        assert notification.severity == "error"
+        assert "ValueError: broker [unreachable]" in notification.message
+        assert str(report) in notification.message
+
+
+async def test_fatal_error_writes_a_crash_report():
+    """Errors that break the UI still exit, but leave a report behind."""
+    import pytest
+
+    def boom() -> None:
+        raise RuntimeError("handler exploded")
+
+    app = LazyKafka()
+
+    async def run() -> None:
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.pause()
+            app.call_later(boom)
+            await pilot.pause(0.2)
+
+    with pytest.raises(RuntimeError, match="handler exploded"):
+        await run()
+    assert app.crash_report is not None
+    assert "RuntimeError: handler exploded" in app.crash_report.read_text()
+
+
 async def test_app_runs_headless():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:

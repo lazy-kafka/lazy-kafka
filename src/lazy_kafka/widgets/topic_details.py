@@ -20,6 +20,7 @@ from textual.widgets import (
 )
 from textual.widgets.data_table import DuplicateKey, RowDoesNotExist
 
+from lazy_kafka.errors import notify_error
 from lazy_kafka.topic import KafkaTopicDetailsClient, LazyKafkaMessage
 from lazy_kafka.utils import get_current_time, timestamp_histogram
 from lazy_kafka.widgets._status import Status
@@ -108,13 +109,9 @@ class TopicDetailsWidget(WidgetWithDataTable[KafkaMessageId, list[LazyKafkaMessa
         data_table.loading = display_load
         try:
             _response = await self.hook.asubjects(self.topic)
-        except Exception as exc:
-            _LOGGER.error("Reading messages from %r failed", self.topic, exc_info=exc)
-            self.notify(
-                f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
-                title=f"Cannot read {self.topic}",
-                severity="error",
-            )
+        except Exception as exc:  # noqa: BLE001
+            # A failed read must not crash the TUI: report and keep running.
+            notify_error(self, exc, title=f"Cannot read {self.topic}")
             data_table.loading = False
             return
         self.subjects = self.subject_to_table(_response)
