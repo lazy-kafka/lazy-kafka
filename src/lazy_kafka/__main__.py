@@ -128,7 +128,6 @@ class LazyKafka(App[None]):
         # Screen switches are shown in the first `AppHeader` row (SCREEN_KEYS).
         Binding("D", "switch_mode('dashboard')", "Dashboard", show=False),
         Binding("S", "switch_mode('settings')", "Settings", show=False),
-        ("h", "switch_mode('help')", "Help"),
         Binding("L", "switch_mode('logs')", "Logs", show=False, priority=True),
     ]
     MODES: ClassVar[dict] = {

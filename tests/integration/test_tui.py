@@ -61,6 +61,20 @@ async def test_fatal_error_writes_a_crash_report():
     assert "RuntimeError: handler exploded" in app.crash_report.read_text()
 
 
+async def test_h_does_not_switch_to_a_missing_help_screen():
+    """`h` used to switch to an unimplemented 'help' mode and crash."""
+    app = LazyKafka()
+    async with app.run_test(size=(100, 40)) as pilot:
+        for mode_key, mode in (("S", "settings"), ("L", "logs")):
+            await pilot.press(mode_key)
+            await pilot.pause()
+            await pilot.press("h")
+            await pilot.pause()
+            assert app.is_running
+            assert app.current_mode == mode
+            assert app.crash_report is None
+
+
 async def test_app_runs_headless():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
