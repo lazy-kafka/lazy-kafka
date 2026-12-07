@@ -17,6 +17,64 @@ from lazy_kafka.widgets.common import (
 )
 
 
+async def test_failed_background_task_is_reported_not_fatal():
+    """A failing worker shows the error + report path; the app keeps running."""
+    from lazy_kafka.errors import error_reports_dir
+
+    async def fail() -> None:
+        raise ValueError("broker [unreachable]")
+
+    app = LazyKafka()
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        worker = app.run_worker(fail())
+        await pilot.pause(0.2)
+        assert worker.is_finished
+        assert app.is_running
+        assert app.crash_report is None
+        (report,) = error_reports_dir().glob("error-*.log")
+        assert "ValueError: broker [unreachable]" in report.read_text()
+        (notification,) = app._notifications
+        assert notification.severity == "error"
+        assert "ValueError: broker [unreachable]" in notification.message
+        assert str(report) in notification.message
+
+
+async def test_fatal_error_writes_a_crash_report():
+    """Errors that break the UI still exit, but leave a report behind."""
+    import pytest
+
+    def boom() -> None:
+        raise RuntimeError("handler exploded")
+
+    app = LazyKafka()
+
+    async def run() -> None:
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.pause()
+            app.call_later(boom)
+            await pilot.pause(0.2)
+
+    with pytest.raises(RuntimeError, match="handler exploded"):
+        await run()
+    assert app.crash_report is not None
+    assert "RuntimeError: handler exploded" in app.crash_report.read_text()
+
+
+async def test_h_does_not_switch_to_a_missing_help_screen():
+    """`h` used to switch to an unimplemented 'help' mode and crash."""
+    app = LazyKafka()
+    async with app.run_test(size=(100, 40)) as pilot:
+        for mode_key, mode in (("S", "settings"), ("L", "logs")):
+            await pilot.press(mode_key)
+            await pilot.pause()
+            await pilot.press("h")
+            await pilot.pause()
+            assert app.is_running
+            assert app.current_mode == mode
+            assert app.crash_report is None
+
+
 async def test_app_runs_headless():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
@@ -32,7 +90,7 @@ async def test_keyboard_bindings_headless():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.pause()
-        await pilot.press("s")  # switch to settings mode
+        await pilot.press("S")  # switch to settings mode
         await pilot.pause()
         assert app.screen.__class__.__name__ == "SettingsScreen"
 
@@ -49,7 +107,7 @@ async def test_settings_screen_shows_environment_metadata():
     app = LazyKafka()
     async with app.run_test(size=(100, 40)) as pilot:
         await pilot.pause()
-        await pilot.press("s")
+        await pilot.press("S")
         await pilot.pause()
         metadata = app.screen.query_one("#settings-metadata", Static)
         content = metadata.content
@@ -62,6 +120,120 @@ async def test_settings_screen_shows_environment_metadata():
         from textual.widgets import Footer
 
         assert len(app.screen.query(Footer)) == 1
+
+
+async def test_active_profile_is_shown(tmp_path):
+    """The active profile shows in the header's right corner and on settings."""
+    from textual.widgets import Label, Static
+
+    from lazy_kafka.config import Configuration
+
+    config_file = tmp_path / "c.toml"
+    config_file.write_text("[profiles.base]\n[profiles.dev]\n")
+    app = LazyKafka(config=Configuration.load(config_file, "dev"))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        label = app.screen.query_one("#header-profile", Label)
+        assert str(label.content) == "dev"
+        assert label.region.right == 100
+        assert label.styles.color == app.current_theme.to_color_system().primary
+        await pilot.press("S")
+        await pilot.pause()
+        content = app.screen.query_one("#settings-metadata", Static).content
+        assert "Profile:" in content
+        assert "dev" in content
+
+
+async def test_header_is_full_width_on_every_screen():
+    """The header bar keeps the app's full width, whatever the bindings are."""
+    from textual.widgets import Footer
+    from textual.widgets._footer import FooterKey
+
+    from lazy_kafka.widgets.header import AppHeader, ScreenKey
+
+    app = LazyKafka()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        # dashboard, settings and logs each have a different set of bindings
+        for key, mode in (("", "dashboard"), ("S", "settings"), ("L", "logs")):
+            if key:
+                await pilot.press(key)
+                await pilot.pause()
+            assert app.current_mode == mode
+            header = app.screen.query_one(AppHeader)
+            assert header.region.y == 0
+            assert header.region.width == 120
+            # Row 1: screen switches (current one highlighted), row 2: bindings.
+            active = [k.mode for k in header.query(ScreenKey) if k.has_class("-active")]
+            assert active == [mode]
+            for screen_key in header.query(ScreenKey):
+                assert bool(screen_key.styles.text_style.bold) is (
+                    screen_key.mode == mode
+                )
+            assert header.query_one("#header-screens").region.y == 0
+            assert header.query_one(Footer).region.y == 1
+            footer_labels = {k.description for k in header.query(FooterKey)}
+            assert not footer_labels & {"Dashboard", "Settings", "Logs"}
+            # One solid bar: the header paints the background, not the keys.
+            assert header.styles.background.a == 1
+            assert app.screen.query_one(Footer).styles.background.a == 0
+            assert len(app.screen.query(Footer)) == 1
+
+
+async def test_switch_profile_from_command_palette(tmp_path):
+    """`Switch profile` lists profiles with their location and rebuilds the UI."""
+    from textual.command import CommandList, CommandPalette
+    from textual.widgets import Label, Static
+
+    from lazy_kafka.config import Configuration, load_last_profile
+
+    config_file = tmp_path / "c.toml"
+    # Unreachable hosts: panels fail fast instead of touching real services.
+    config_file.write_text(
+        '[kafka]\nbootstrap_servers = "127.0.0.1:1"\ngroup_id = "base-group"\n'
+        '[connect]\nhost = "http://127.0.0.1:1"\n'
+        '[registry]\nhost = "http://127.0.0.1:1"\n'
+        "[profiles.base]\n[profiles.test.kafka]\ngroup_id = 'test-group'\n"
+    )
+    sidecar = tmp_path / "c.prod.toml"
+    sidecar.write_text('[kafka]\ngroup_id = "prod-group"\n')
+
+    app = LazyKafka(config=Configuration.load(config_file, "base"))
+    async with app.run_test(size=(110, 30)) as pilot:
+        await pilot.pause()
+        await pilot.press("S")  # visit settings so its screen gets cached
+        await pilot.press("D")
+        dashboard = app.screen
+
+        app.action_switch_profile()
+        await pilot.pause()
+        palette = app.screen
+        assert isinstance(palette, CommandPalette)
+        await pilot.pause(0.3)
+        options = palette.query_one(CommandList)
+        prompts = [
+            str(options.get_option_at_index(i).prompt)
+            for i in range(options.option_count)
+        ]
+        assert prompts == [
+            "base (current)\ndefault",
+            f"test\n{config_file}",
+            f"prod\n{sidecar}",
+        ]
+
+        await pilot.press(*"prod", "enter")
+        await pilot.pause(0.3)
+        assert app.screen is dashboard  # rebuilt in place
+        assert app.active_profile == "prod"
+        assert app.lazy_kafka_config.kafka.group_id == "prod-group"
+        assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
+        assert load_last_profile(config_file) == "prod"
+
+        await pilot.press("S")
+        await pilot.pause()
+        assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
+        content = app.screen.query_one("#settings-metadata", Static).content
+        assert "prod" in content
 
 
 async def test_logs_screen_headless():

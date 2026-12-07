@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import random
-from pathlib import Path
 from time import sleep
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from uuid import uuid4
 
 import rich.progress
@@ -20,7 +19,10 @@ from confluent_kafka.serialization import (
 )
 from rich import print
 
-from lazy_kafka.config import Configuration
+from lazy_kafka._cli_options import ConfigFileOption, ProfileOption, load_config
+
+if TYPE_CHECKING:
+    from lazy_kafka.config import Configuration
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,32 +60,22 @@ def consume_generator(consumer, topic: str, max_messages=None):
         consumer.close()
 
 
-# NOTE: the commands below repeat the config file path option, this is due
-# to ctx object not playing nice and me not grasping fully:
-# https://github.com/fastapi/typer/discussions/1195
+# NOTE: commands repeat the -f/-p options so they can be given after the
+# sub-command too; when omitted, the global `lazy-kafka -f/-p` values apply.
 @app.command(
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True}
 )
 def consume(
     ctx: typer.Context,
     topic: Annotated[str, typer.Argument(help="Name of the topic", show_default=False)],
-    config_file: Annotated[
-        Path | None,
-        typer.Option(
-            "--config-file",
-            "-f",
-            help="Path to lazy-kafka config file.",
-            rich_help_panel="[i][green]Customization and Utils[/]",
-        ),
-    ] = None,
+    config_file: ConfigFileOption = None,
+    profile: ProfileOption = None,
 ):
     """Watch for new messages in [i]`topic`[/] until stopped.
 
     [blue]🐣 lazy-kafka ➜ uv run python src/lazy_kafka/scripts/produce_from_schema.py test-topic
     """
-    if config_file is None:
-        config_file = Configuration.default_config_file_path()
-    cfg = Configuration().from_toml(config_file)
+    cfg = load_config(ctx, config_file, profile)
     consumer = Consumer(cfg.kafka.to_config())
 
     consumer_iterable = consume_generator(consumer, topic)
@@ -107,16 +99,10 @@ def consume(
 
 @app.command()
 def produce(
+    ctx: typer.Context,
     topic: Annotated[str, typer.Argument(help="Name of the topic", show_default=False)],
-    config_file: Annotated[
-        Path | None,
-        typer.Option(
-            "--config-file",
-            "-f",
-            help="Path to lazy-kafka config file.",
-            rich_help_panel="[i][green]Customization and Utils[/]",
-        ),
-    ] = None,
+    config_file: ConfigFileOption = None,
+    profile: ProfileOption = None,
 ):
     """Produce new messages in [i]`topic`[/] until stopped.
 
@@ -128,17 +114,15 @@ def produce(
       - AVRO Schema
       - Protobuff
     """
-    if config_file is None:
-        config_file = Configuration.default_config_file_path()
+    cfg = load_config(ctx, config_file, profile)
     print("Press <C>+C to stop producing messages.")
-    _produce(topic, config_file)
+    _produce(topic, cfg)
 
 
-def _produce(topic: str, config_file: Path):
+def _produce(topic: str, cfg: Configuration):
     def _data_to_dict(_d: dict, ctx: Any) -> dict:
         return _d
 
-    cfg = Configuration().from_toml(config_file)
     producer = Producer(cfg.kafka.to_config())
     string_serializer = StringSerializer("utf_8")
 

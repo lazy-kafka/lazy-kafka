@@ -184,7 +184,7 @@ async def run(shots: list[str]) -> None:
                     break
             await pilot.pause(1.2)  # row-highlight -> details panel mounts
             await capture(pilot, app, "logs", "lazy-kafka · logs")
-            await pilot.press("d")
+            await pilot.press("D")
             await pilot.pause(0.5)
 
 

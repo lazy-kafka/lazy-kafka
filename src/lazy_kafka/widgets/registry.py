@@ -238,7 +238,7 @@ class SchemaRegistryPanel(
         self.mount(DeleteDialog(self.selected_id, id="delete-dialog"))
         self.post_message(DialogOpen("#delete"))
 
-    @work(exclusive=True, exit_on_error=False)
+    @work(exclusive=True)
     async def on_delete_dialog_delete(self, message: DeleteDialog.Delete):
         r = await self.hook.asubjects_delete(
             message.selected_id, version=message.selected_version

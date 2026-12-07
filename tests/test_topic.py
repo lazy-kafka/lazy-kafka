@@ -273,6 +273,54 @@ class TestKafkaClient:
         result = mock_client.poll()
         assert result == mock_msg
 
+    @staticmethod
+    def _prepare_consume(mock_client: KafkaClient, poll_side_effect: list) -> None:
+        """Wire `better_consume_n` to one partition holding offsets 0..1."""
+        partition = TopicPartition("test-topic", 0)
+        mock_client.get_topic_partitions = MagicMock(return_value=[partition])
+        mock_client.get_partition_offsets = MagicMock(return_value={partition: (0, 2)})
+        mock_client.assign = MagicMock()
+        mock_client.poll = MagicMock(side_effect=poll_side_effect)
+        # Position unknown (no fetch yet), so the partition is never "done".
+        mock_client.position = MagicMock(
+            return_value=[TopicPartition("test-topic", 0, -1001)]
+        )
+
+    def test_consume_retries_while_offset_is_invalid(
+        self, mock_client: KafkaClient
+    ) -> None:
+        """Unknown positions before the first fetch must not abort the read."""
+        msg = MagicMock(spec=Message)
+        msg.error.return_value = None
+        self._prepare_consume(
+            mock_client, [OffsetInvalidError(), OffsetInvalidError(), msg, msg]
+        )
+        decoded = [MagicMock(timestamp=1), MagicMock(timestamp=2)]
+        with patch.object(
+            LazyKafkaMessage, "from_confluent_kafka", side_effect=decoded
+        ):
+            result = mock_client.better_consume_n("test-topic", 2)
+        assert result == decoded
+
+    def test_consume_gives_up_after_idle_polls(self, mock_client: KafkaClient) -> None:
+        """A partition that never yields messages ends the read, bounded."""
+        self._prepare_consume(mock_client, [OffsetInvalidError()] * 100)
+        assert mock_client.better_consume_n("test-topic", 5) == []
+        assert mock_client.poll.call_count == KafkaClient.MAX_IDLE_POLLS
+
+    def test_consume_skips_partitions_without_messages(
+        self, mock_client: KafkaClient
+    ) -> None:
+        """low == high (e.g. retention deleted everything): don't wait on it."""
+        self._prepare_consume(mock_client, [NoMessagesError()] * 100)
+        partition = TopicPartition("test-topic", 0)
+        mock_client.get_partition_offsets = MagicMock(
+            return_value={partition: (72, 72)}
+        )
+        assert mock_client.better_consume_n("test-topic", 5) == []
+        mock_client.assign.assert_called_once_with([])
+        assert mock_client.poll.call_count == 1
+
     def test_position(self, mock_client: KafkaClient) -> None:
         """Test position method."""
         partitions = [TopicPartition("test-topic", 0)]

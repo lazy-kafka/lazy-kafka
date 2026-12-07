@@ -12,3 +12,8 @@ host = "http://localhost:8081"
 
 [connect]
 host = "http://localhost:8083"
+
+# Profiles override the values above. `base` uses them as they are.
+# Select one with `lazy-kafka --profile <name>`, or set `default_profile`.
+# Profiles can also live next to this file as `<config stem>.<name>.toml`.
+[profiles.base]

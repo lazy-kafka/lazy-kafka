@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+import tomllib
 from typing import Annotated
 
 import typer
@@ -11,7 +11,13 @@ from rich import print
 from rich.logging import RichHandler
 
 from lazy_kafka import __version__
-from lazy_kafka.config import Configuration
+from lazy_kafka._cli_options import (
+    ConfigFileOption,
+    ProfileOption,
+    load_config,
+    resolve_options,
+)
+from lazy_kafka.config import Configuration, ConfigurationError
 from lazy_kafka.plugin import iter_plugins, load_builtin_plugins
 
 __all__ = ["app"]
@@ -49,17 +55,11 @@ def version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
-@app.callback()
+@app.callback(invoke_without_command=True)
 def global_options(
-    config_file: Annotated[
-        Path | None,
-        typer.Option(
-            "--config-file",
-            "-f",
-            help="Path to lazy-kafka config file.",
-            rich_help_panel="[i][green]Customization and Utils[/]",
-        ),
-    ] = None,
+    ctx: typer.Context = None,  # type: ignore[assignment]
+    config_file: ConfigFileOption = None,
+    profile: ProfileOption = None,
     verbose: Annotated[
         bool,
         typer.Option(
@@ -76,7 +76,19 @@ def global_options(
         ),
     ] = None,
 ):
-    """Overwrite the default app config."""
+    """Browse Kafka in a TUI; run a sub-command for the CLI.
+
+    Global options apply to the TUI and to every sub-command.
+    """
+    if ctx is not None and ctx.invoked_subcommand is None:
+        if ctx.resilient_parsing:
+            return
+        from lazy_kafka.__main__ import run_tui
+
+        # No CLI logging handlers here: they would pollute the TUI output.
+        run_tui(load_config(ctx, config_file, profile))
+        return
+
     if config_file is None:
         config_file = Configuration.default_config_file_path()
     # Configure app.
@@ -87,5 +99,27 @@ def global_options(
 
     _LOGGER = logging.getLogger(__name__)
     _LOGGER.debug(
-        "LazyKafka %s config_file=%r verbose=%r", __version__, config_file, verbose
+        "LazyKafka %s config_file=%r profile=%r verbose=%r",
+        __version__,
+        config_file,
+        profile,
+        verbose,
     )
+
+
+@app.command()
+def profiles(
+    ctx: typer.Context,
+    config_file: ConfigFileOption = None,
+):
+    """List configuration profiles; [b]*[/] marks the one that would be used."""
+    config_file, profile = resolve_options(ctx, config_file)
+    try:
+        available, active = Configuration.profiles_info(config_file, profile)
+    except (ConfigurationError, FileNotFoundError, tomllib.TOMLDecodeError) as exc:
+        typer.secho(f"Configuration error: {exc}", err=True, fg="red")
+        raise typer.Exit(code=1) from exc
+    for name, info in available.items():
+        marker = "*" if name == active else " "
+        sources = ", ".join(info.sources) or "base values"
+        typer.echo(f"{marker} {name}\t({sources})")

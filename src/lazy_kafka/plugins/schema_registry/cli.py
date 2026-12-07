@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 from typing import Annotated
 
 import rich.progress
 import typer
 
 from lazy_kafka import registry
-from lazy_kafka.config import Configuration
+from lazy_kafka._cli_options import ConfigFileOption, ProfileOption, load_config
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,9 +24,8 @@ def schema_registry():
     """Interact with [b]Schema Registry[/]."""
 
 
-# NOTE: the commands below repeat the config file path option, this is due
-# to ctx object not playing nice and me not grasping fully:
-# https://github.com/fastapi/typer/discussions/1195
+# NOTE: commands repeat the -f/-p options so they can be given after the
+# sub-command too; when omitted, the global `lazy-kafka -f/-p` values apply.
 @app.command(
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True}
 )
@@ -43,23 +41,14 @@ def create(
             show_default=True,
         ),
     ] = registry.SchemaTypes.JSON,
-    config_file: Annotated[
-        Path | None,
-        typer.Option(
-            "--config-file",
-            "-f",
-            help="Path to lazy-kafka config file.",
-            rich_help_panel="[i][green]Customization and Utils[/]",
-        ),
-    ] = None,
+    config_file: ConfigFileOption = None,
+    profile: ProfileOption = None,
 ):
     """Submit a new schema  ([i]`subject`[/]).
 
     If the schema already exists, a "latest" version is going to be registered.
     """
-    if config_file is None:
-        config_file = Configuration.default_config_file_path()
-    cfg = Configuration().from_toml(config_file)
+    cfg = load_config(ctx, config_file, profile)
     client = registry.SchemaRegistry(cfg.registry)
     typer.prompt("Provide the schema version (int). Press enter to use 'latest'.")
 

@@ -33,6 +33,9 @@ class FakeHook:
     async def asubjects(self) -> list[str]:
         return list(self._rows)
 
+    async def aget_details(self, subject: str) -> str:
+        return subject
+
 
 class FakeFilterMixin(WidgetWithDataTable[str, Row]):
     """Untitled-table widget fed by FakeHook — all styling via apply_filter."""

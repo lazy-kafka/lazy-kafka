@@ -12,9 +12,10 @@ from textual.binding import Binding
 from textual.containers import Container
 from textual.reactive import reactive
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Label
+from textual.widgets import DataTable, Label
 
 from lazy_kafka.widgets.common import DataTableCursorMixin, DetailsPanelMixin
+from lazy_kafka.widgets.header import AppHeader
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -409,7 +410,7 @@ class LogsScreen(Screen):
             classes="has-border",
         )
         yield self._logs_widget
-        yield Footer()
+        yield AppHeader()
 
     def on_mount(self) -> None:
         """Focus the logs widget on mount."""

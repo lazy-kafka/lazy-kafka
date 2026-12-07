@@ -77,19 +77,6 @@ Topic {
 Status {
     height: 1;
 }
-Header {
-	height: 1;
-	dock: top;
-}
-
-Footer {
-  background: $background;
-  dock: top;
-  height: 1;
-  width: 1fr;
-  overflow: hidden hidden;
-}
-
 FooterKey {
     background: $background-lighten-3;
 }

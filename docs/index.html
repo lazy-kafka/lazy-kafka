@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>lazy-kafka</title>
   <meta name="description" content="A TUI application to enhance the Kafka eco-system devX.">
+  <link rel="icon" href="favico/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="favico/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favico/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="favico/apple-touch-icon.png">
+  <link rel="manifest" href="favico/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@1,200;1,300&family=JetBrains+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
@@ -122,6 +127,13 @@
       font-weight: 500;
       user-select: none;
     }
+
+    /* ---- tree ---- */
+
+    .tree { white-space: pre; line-height: 1.6; }
+    .tree .t { color: var(--teal); user-select: none; }
+    .tree .f { color: var(--teal-deep); font-weight: 500; }
+    .tree .c { color: var(--ink-soft); font-style: italic; }
 
     /* ---- copy button ---- */
 
@@ -1834,7 +1846,7 @@
         </div>
         <div class="terminal-body">
           <table class="keys">
-            <tr><td><kbd>d</kbd><kbd>s</kbd><kbd>L</kbd><kbd>h</kbd></td><td>dashboard · settings · logs · help modes</td></tr>
+            <tr><td><kbd>D</kbd><kbd>S</kbd><kbd>L</kbd></td><td>dashboard · settings · logs screens</td></tr>
             <tr><td><kbd>j</kbd><kbd>k</kbd></td><td>move down / up in tables</td></tr>
             <tr><td><kbd>G</kbd>&nbsp;<kbd>g</kbd><kbd>g</kbd></td><td>jump to last / first row (follows tail on <kbd>G</kbd>)</td></tr>
             <tr><td><kbd>/</kbd></td><td>search within a table</td></tr>
@@ -1842,6 +1854,31 @@
             <tr><td><kbd>↑</kbd><kbd>↓</kbd></td><td>raise / lower log filtering level</td></tr>
           </table>
         </div>
+      </div>
+    </section>
+
+    <section id="advanced-configuration">
+      <h2>advanced configuration</h2>
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
+          <span class="terminal-title">profiles</span>
+        </div>
+        <div class="terminal-body tree"><span class="f">~/.config/</span>
+<span class="t">├── </span><span class="f">.lazy-kafka.toml</span>        <span class="c"># base: settings shared by every profile</span>
+<span class="t">│       </span>[kafka]
+<span class="t">│       </span>bootstrap_servers = "localhost:9092"
+<span class="t">│       </span>group_id = "important_event_consumer_1"
+<span class="t">│       </span>enable_auto_commit=false
+<span class="t">├── </span><span class="f">.lazy-kafka.test.toml</span>   <span class="c"># profile "test": only the keys that differ</span>
+<span class="t">│       </span>[kafka]
+<span class="t">│       </span>bootstrap_servers = "test.acme.com:9092"
+<span class="t">╰── </span><span class="f">.lazy-kafka.prod.toml</span>   <span class="c"># profile "prod": only the keys that differ</span>
+<span class="t">        </span>[kafka]
+<span class="t">        </span>bootstrap_servers = "b1.prod.acme.com:9093,b2.prod.acme.com:9093"
+
+<span class="p">$</span> lazy-kafka -p test        <span class="c"># base, then .lazy-kafka.test.toml on top</span>
+<span class="p">$</span> lazy-kafka profiles       <span class="c"># list the profiles found</span></div>
       </div>
     </section>
 
