@@ -2,6 +2,21 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.3.0 - 2026-12-07
+#### Features
+- re-work configuration handling (#57) - (86fb3d9) - Timon Viola
+#### Continuous Integration
+- (**deps**) bump the github-actions group with 2 updates (#54) - (a6b8248) - dependabot[bot], *dependabot[bot]*
+- (**deps**) bump actions/configure-pages from 5.0.0 to 6.0.0 (#49) - (5128b8f) - dependabot[bot], *dependabot[bot]*
+- (**deps**) bump actions/upload-pages-artifact from 4.0.0 to 5.0.0 (#50) - (dd09bdd) - dependabot[bot], *dependabot[bot]*
+- (**deps**) bump actions/deploy-pages from 4.0.5 to 5.0.1 (#51) - (f762238) - dependabot[bot], *dependabot[bot]*
+#### Miscellaneous Chores
+- (**deps**) update confluent-kafka[avro,json,protobuf] requirement (#56) - (ad265e2) - dependabot[bot], *dependabot[bot]*
+- (**deps**) bump the python group with 3 updates (#55) - (56e2582) - dependabot[bot], *dependabot[bot]*
+- (**deps-dev**) bump pre-commit from 3.7.1 to 4.7.0 (#43) - (701f49b) - dependabot[bot], *dependabot[bot]*
+
+- - -
+
 ## v0.2.0 - 2026-11-26
 #### Features
 - minor tweaks (#53) - (77011f8) - Timon Viola, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*, *Mistral Vibe*
