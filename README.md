@@ -105,7 +105,7 @@ run:
 - 💾 run the app `$ uv run python src/lazy_kafka/__main__.py`
 - 📃 textual dev console `$ uv run textual console -x EVENT -x SYSTEM --port 7342`
 - 🧪 run tests with coverage `$ just test`
-- 🔍 type-check `$ uv run mypy src/lazy_kafka tests`
+- 🔍 type-check `$ uv run mypy src/lazy_kafka tests` / `$ uv run ty check`
 - 🎨 lint/format `$ uv run ruff check .` / `$ uv run ruff format .`
 
 If you are using pip:

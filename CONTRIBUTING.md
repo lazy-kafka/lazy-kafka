@@ -134,6 +134,7 @@ Services will be available at:
    
    # Type checking
    uv run mypy --install-types --non-interactive src/lazy_kafka tests
+   uv run ty check
    
    # Tests
    uv run --with pytest pytest
@@ -148,7 +149,7 @@ Services will be available at:
 - [ ] **All tests pass**: CI must be green
 - [ ] **Coverage maintained**: Test coverage should not decrease
 - [ ] **Code formatted**: ruff format must pass
-- [ ] **Type checking passes**: mypy must pass
+- [ ] **Type checking passes**: mypy and ty must pass
 - [ ] **Documentation updated**: If applicable
 - [ ] **Changelog entry**: Add a news fragment (see below)
 
