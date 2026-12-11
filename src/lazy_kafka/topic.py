@@ -12,6 +12,7 @@ from typing import (
     Any,
     NamedTuple,
     Self,
+    cast,
     override,
 )
 
@@ -25,6 +26,7 @@ from confluent_kafka import (
 )
 from confluent_kafka.admin import (
     AdminClient,
+    PartitionMetadata,
     TopicMetadata as ConfluentTopicMetadata,
 )
 
@@ -63,7 +65,7 @@ class LazyKafkaMessage(NamedTuple):
 
     timestamp: str
     offset: int
-    key: bytes
+    key: bytes | None
     message: str
     raw: bytes | None = None
 
@@ -76,7 +78,10 @@ class LazyKafkaMessage(NamedTuple):
         if timestamp_type[0] != 1:
             raise ValueError("Timestamp type not available")
         timestamp = _timestamp_to_str(timestamp_type[1])
-        return cls(timestamp, msg.offset(), msg.key(), str(msg.value()), msg.value())
+        offset = msg.offset()
+        if offset is None:
+            raise ValueError("Message has no offset")
+        return cls(timestamp, offset, msg.key(), str(msg.value()), msg.value())
 
     # TODO: this method is not used at the moment,
     #   fix the interface implementations including this one
@@ -153,8 +158,12 @@ class KafkaClient:
     def list_topics(self) -> dict[Topic, TopicMetadata]:
         """Fetch metadata about all topics using the AdminClient."""
         admin_client = AdminClient(self.config.to_config())
-        raw_topics: list[TopicMetadata] = list(
-            admin_client.list_topics(timeout=1000).topics.values()
+        # `AdminClient.list_topics()` returns base `ConfluentTopicMetadata`
+        # instances, not our `TopicMetadata` subclass: the subclass adds no
+        # `__init__` override, so treating them as `TopicMetadata` is safe.
+        raw_topics = cast(
+            "list[TopicMetadata]",
+            list(admin_client.list_topics(timeout=1000).topics.values()),
         )
         _LOGGER.debug("raw_topics=%r", raw_topics)
         return {Topic(i.topic): i for i in raw_topics if i.topic is not None}
@@ -172,9 +181,11 @@ class KafkaClient:
     def get_topic_information(self, topic: str) -> TopicMetadata:
         """Return metadata about single topic."""
         admin_client = AdminClient(self.config.to_config())
-        topic_metadata: Mapping[str, TopicMetadata] = admin_client.list_topics(
-            topic=topic, timeout=1000
-        ).topics
+        # See `list_topics`: `AdminClient` returns base `ConfluentTopicMetadata`.
+        topic_metadata = cast(
+            "Mapping[str, TopicMetadata]",
+            admin_client.list_topics(topic=topic, timeout=1000).topics,
+        )
         # topics: Map of topics indexed by the topic name. Value is a TopicMetadata object.
         assert topic in topic_metadata
         return topic_metadata[topic]
@@ -214,8 +225,9 @@ class KafkaClient:
             if current_partition_assignment[0].offset == OFFSET_INVALID:
                 raise OffsetInvalidError
             raise NoMessagesError
-        if msg.error() and msg.error().retriable():
-            raise MessageRetriableError(f"{msg.error().name()}: {msg.error().str()}")
+        error = msg.error()
+        if error is not None and error.retriable():
+            raise MessageRetriableError(f"{error.name()}: {error.str()}")
 
         return msg
 
@@ -467,7 +479,7 @@ class KafkaTopicDetailsClient(KafkaClient):
         super().__init__(config)
         # re-assign the methods to comply with the service interface:
         # asubjects and aget_details
-        self.asubjects = self.aget_last_n_messages
+        self.asubjects = self.aget_last_n_messages  # ty: ignore[invalid-assignment]
 
         avro_decoder = (
             AvroMessageDecoder(topic=topic, registry=registry)
@@ -511,7 +523,7 @@ class KafkaTopicDetailsClient(KafkaClient):
             """Service interface for `WidgetWithDataTable` (awaited)."""
             return _msg_details(message)
 
-        self.aget_details = get_details
+        self.aget_details = get_details  # ty: ignore[invalid-assignment]
 
 
 @dataclass
@@ -519,7 +531,7 @@ class TopicData:
     """Aggregated topic data across all partitions."""
 
     topic: str
-    partitions: object
+    partitions: Mapping[int, PartitionMetadata]
 
 
 def topic_data_to_dict(topic: TopicData):

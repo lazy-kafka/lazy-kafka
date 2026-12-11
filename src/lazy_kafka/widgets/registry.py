@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar, override
+from typing import TYPE_CHECKING, Any, ClassVar, cast, override
 
 from textual import events, work
 from textual.containers import Container, Grid
 from textual.css.query import NoMatches
 from textual.message import Message
 from textual.reactive import Reactive, reactive
-from textual.validation import ValidationResult, Validator
+from textual.validation import Failure, ValidationResult, Validator
 from textual.widgets import (
     Button,
     DataTable,
@@ -50,11 +50,19 @@ class SubjectInput(Input):
 
     def validate(self, value: str) -> ValidationResult:
         """Validate the subject name."""
+        # `SubjectInput` is an `Input`, not a `Validator`: `Failure.validator`
+        # is only read here via `description` (always supplied below), so the
+        # structural duck-typing is safe at runtime.
+        this = cast("Validator", self)
         if not value or not value.strip():
-            return ValidationResult.failure("Subject name cannot be empty")
+            return ValidationResult.failure(
+                [Failure(this, value, "Subject name cannot be empty")]
+            )
         # Basic validation - subject names should not contain control characters
         if any(ord(c) < 32 for c in value):
-            return ValidationResult.failure("Subject name contains invalid characters")
+            return ValidationResult.failure(
+                [Failure(this, value, "Subject name contains invalid characters")]
+            )
         return ValidationResult.success()
 
     @staticmethod
@@ -132,8 +140,8 @@ class CreateDialog(Container, can_focus=True):
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "create":
-            subject_name = self.query_one("#subject-name").value
-            schema_type = self.query_one("#schema-type").value
+            subject_name = self.query_one("#subject-name", Input).value
+            schema_type = self.query_one("#schema-type", Input).value
             schema = self.query_one(TextArea).text
             # TODO: add json validator in the future?
             # NOTE: first the schema is parsed to get rid of oddities
@@ -146,7 +154,9 @@ class CreateDialog(Container, can_focus=True):
 
             _LOGGER.debug("subject_name=%r schema_type=%r", subject_name, schema_type)
             _LOGGER.debug("schema=%r", schema)
-            self.post_message(self.Create(subject_name, schema_type, schema))
+            self.post_message(
+                self.Create(subject_name, registry.SchemaTypes(schema_type), schema)
+            )
             await self.remove()
         else:
             await self.remove()
@@ -213,9 +223,7 @@ class DialogOpen(Message):
         super().__init__()
 
 
-class SchemaRegistryPanel(
-    WidgetWithDataTable[registry.Subject, registry.SubjectDetails]
-):
+class SchemaRegistryPanel(WidgetWithDataTable[registry.Subject, registry.Subject]):
     """Schema Registry widget."""
 
     BORDER_TITLE = "Subjects"
@@ -235,13 +243,17 @@ class SchemaRegistryPanel(
         except NoMatches:
             pass
 
-        self.mount(DeleteDialog(self.selected_id, id="delete-dialog"))
+        self.mount(DeleteDialog(registry.Subject(self.selected_id), id="delete-dialog"))
         self.post_message(DialogOpen("#delete"))
 
     @work(exclusive=True)
     async def on_delete_dialog_delete(self, message: DeleteDialog.Delete):
-        r = await self.hook.asubjects_delete(
-            message.selected_id, version=message.selected_version
+        # `hook` is declared as `ProviderProtocol[Any, Any]` on the base
+        # class; this widget is always constructed with a `SchemaRegistry`
+        # (see `__init__`), which has the richer `asubjects_delete` member.
+        hook = cast("registry.SchemaRegistry", self.hook)
+        r = await hook.asubjects_delete(
+            registry.Subject(message.selected_id), version=message.selected_version
         )
         _LOGGER.info("Topic deleted %s", r)
 
@@ -256,8 +268,12 @@ class SchemaRegistryPanel(
 
     @work(exclusive=True)
     async def on_create_dialog_create(self, message: CreateDialog.Create):
-        r = await self.hook.asubjects_create(
-            message.subject_name,
+        # `hook` is declared as `ProviderProtocol[Any, Any]` on the base
+        # class; this widget is always constructed with a `SchemaRegistry`
+        # (see `__init__`), which has the richer `asubjects_create` member.
+        hook = cast("registry.SchemaRegistry", self.hook)
+        r = await hook.asubjects_create(
+            registry.Subject(message.subject_name),
             data={"schema": message.schema, "schemaType": message.schema_type},
         )
         if r.is_success:

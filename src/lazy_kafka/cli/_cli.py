@@ -57,7 +57,7 @@ def version_callback(value: bool) -> None:
 
 @app.callback(invoke_without_command=True)
 def global_options(
-    ctx: typer.Context = None,  # type: ignore[assignment]
+    ctx: typer.Context = None,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
     config_file: ConfigFileOption = None,
     profile: ProfileOption = None,
     verbose: Annotated[

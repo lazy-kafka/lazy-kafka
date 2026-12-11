@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import astuple, is_dataclass
 from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
     Protocol,
+    cast,
 )
 
 from rich.markup import escape
@@ -31,9 +32,16 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class CanConvertToTable(Protocol):
-    """Anything that can convert itself to table row values."""
+    """Anything that can convert itself to table row values.
+
+    Also requires `__iter__`: `_populate_rows` unpacks rows directly
+    (`table.add_row(*v, key=k)`) rather than always going through
+    `to_table_values()`.
+    """
 
     def to_table_values(self) -> Sequence[Any]: ...
+
+    def __iter__(self) -> Iterator[Any]: ...
 
 
 class SubjectDetails(Widget):
@@ -69,8 +77,13 @@ class SubjectDetails(Widget):
         self.query_one(Pretty).update(details)
 
 
-class DataTableCursorMixin:
-    """Vim-style j/k cursor navigation over the first child `DataTable`."""
+class DataTableCursorMixin(Widget):
+    """Vim-style j/k cursor navigation over the first child `DataTable`.
+
+    Always mixed in alongside a `Widget` subclass (e.g. `Container`); the
+    `Widget` base here exists purely so static type checkers know
+    `query_one` etc. are available, not to add behaviour of its own.
+    """
 
     def action_next_widget_item(self):
         self.query_one(DataTable).action_cursor_down()
@@ -79,11 +92,13 @@ class DataTableCursorMixin:
         self.query_one(DataTable).action_cursor_up()
 
 
-class DetailsPanelMixin:
+class DetailsPanelMixin(Widget):
     """Display `details` in a bordered `SubjectDetails` panel docked at the bottom.
 
     Expects a reactive `details` attribute; mounting the panel is delayed to
-    the moment details are first set.
+    the moment details are first set. Always mixed in alongside a `Widget`
+    subclass (e.g. `Container`); see `DataTableCursorMixin` for why this
+    inherits `Widget`.
     """
 
     details: Reactive[Any] = reactive(None, init=False)
@@ -173,7 +188,13 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
     }
     """
 
-    hook: ProviderProtocol[T, S]
+    # `ProviderProtocol`'s type params (details type, subjects-response type)
+    # are independent axes from this class's `T`/`S` (row-id type, rendered
+    # row-value type): the hook's raw `aget_details`/`asubjects` payloads are
+    # transformed (e.g. via `subject_to_table`) before becoming `subjects`.
+    # Binding them to `T`/`S` here would be incorrect, so the hook is left
+    # untyped on those axes.
+    hook: ProviderProtocol[Any, Any]
     subjects: Mapping[T, S]
     filter_token: Reactive[str] = reactive("")
     """Applied on Enter: rows not matching are dropped from the table."""
@@ -188,9 +209,15 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
         super().__init__(*args, **kwargs)
 
     class Selected(Message):
-        """Color selected message."""
+        """Color selected message.
 
-        def __init__(self, selected_id: T) -> None:
+        Carries the full row value (`S`) looked up from `subjects` by row
+        key, not merely the `T` id. `S` is typically str-like in practice
+        (e.g. `Topic`, `Subject`), so `selected_id` (a `str` reactive) can
+        still be assigned from it.
+        """
+
+        def __init__(self, selected_id: T | S) -> None:
             self.selected_id = selected_id
             super().__init__()
 
@@ -269,7 +296,7 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
             return [str(v) for v in astuple(data)]
         return [str(data)]
 
-    def _visible_rows(self) -> dict:
+    def _visible_rows(self) -> Mapping[T, S]:
         """Compute displayed rows: apply the filter, then the search highlight.
 
         - `filter_token` (Enter) drops non-matching rows.
@@ -277,7 +304,7 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
           highlight matching substrings (e.g. `dark_orange`) without dropping
           anything.
         """
-        rows: dict = self.subjects
+        rows: Mapping[T, S] = self.subjects
         if self.filter_token:
             token = self.filter_token.lower()
             rows = {
@@ -362,7 +389,12 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
         try:
             _LOGGER.debug("subjects=%r", self.subjects)
             _LOGGER.debug("event.row_key.value=%r", event.row_key.value)
-            self.post_message(self.Selected(self.subjects[event.row_key.value]))
+            # `row_key.value` is always a plain `str` (set via `key=k` in
+            # `_populate_rows`/`load_data`, where `k: T`), even though `T`
+            # may be a richer `str` subclass: looking it up in `subjects`
+            # works because such subclasses hash/compare equal to `str`.
+            row_key = cast("T", event.row_key.value)
+            self.post_message(self.Selected(self.subjects[row_key]))
         except KeyError as e:
             _LOGGER.error("Something went wrong.", exc_info=e)
 
@@ -412,4 +444,4 @@ class WidgetWithDataTable[T: str | None, S: CanConvertToTable](
     def subject_to_table(self, *args, **kwargs) -> Mapping[StrLike_co, S]: ...
 
     @abstractmethod
-    def apply_filter(self, data: T, token: str) -> T: ...
+    def apply_filter(self, data: S, token: str) -> S: ...

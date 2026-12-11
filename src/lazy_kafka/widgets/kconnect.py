@@ -51,7 +51,7 @@ def connector_to_data_table_row(data: connect.ConnectorData) -> tuple:
     return _apply_styling(data).to_tuple()
 
 
-class KConnectPanel(WidgetWithDataTable[connect.ConnectorData, Any]):
+class KConnectPanel(WidgetWithDataTable[str, connect.ConnectorData]):
     """KafkaConnect widget."""
 
     BORDER_TITLE = "Connectors"

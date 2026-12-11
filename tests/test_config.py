@@ -80,7 +80,7 @@ class TestKafkaConfiguration:
         """Test that KafkaConfiguration is immutable."""
         config = KafkaConfiguration()
         with pytest.raises(AttributeError):
-            config.bootstrap_servers = "new-value"  # type: ignore[attr-defined]
+            config.bootstrap_servers = "new-value"  # type: ignore[attr-defined]  # ty: ignore[invalid-assignment]
 
 
 class TestRegistryConfiguration:
@@ -161,9 +161,9 @@ class TestConfiguration:
     def test_custom_nested_configs(self) -> None:
         """Test that custom nested configurations are properly converted."""
         config = Configuration(
-            kafka={"bootstrap_servers": "custom:9092"},
-            registry={"host": "http://custom:8081"},
-            connect={"host": "http://custom:8083"},
+            kafka={"bootstrap_servers": "custom:9092"},  # ty: ignore[invalid-argument-type]
+            registry={"host": "http://custom:8081"},  # ty: ignore[invalid-argument-type]
+            connect={"host": "http://custom:8083"},  # ty: ignore[invalid-argument-type]
         )
         assert isinstance(config.kafka, KafkaConfiguration)
         assert config.kafka.bootstrap_servers == "custom:9092"
@@ -215,9 +215,12 @@ class TestConfiguration:
     def test_post_init_converts_dicts(self) -> None:
         """Test that dicts are converted to proper dataclass instances in __post_init__."""
         config = Configuration(
-            kafka={"bootstrap_servers": "test:9092", "group_id": "test-group"},
-            registry={"host": "http://test:8081"},
-            connect={"host": "http://test:8083"},
+            kafka={  # ty: ignore[invalid-argument-type]
+                "bootstrap_servers": "test:9092",
+                "group_id": "test-group",
+            },
+            registry={"host": "http://test:8081"},  # ty: ignore[invalid-argument-type]
+            connect={"host": "http://test:8083"},  # ty: ignore[invalid-argument-type]
         )
         assert isinstance(config.kafka, KafkaConfiguration)
         assert isinstance(config.registry, RegistryConfiguration)
@@ -234,13 +237,13 @@ class TestConfigurationImmutability:
         """Test that Configuration is immutable."""
         config = Configuration()
         with pytest.raises(AttributeError):
-            config.kafka = KafkaConfiguration()  # type: ignore[attr-defined]
+            config.kafka = KafkaConfiguration()  # type: ignore[attr-defined]  # ty: ignore[invalid-assignment]
 
     def test_nested_configs_are_frozen(self) -> None:
         """Test that nested configurations are immutable."""
         config = Configuration()
         with pytest.raises(AttributeError):
-            config.kafka.bootstrap_servers = "new-value"  # type: ignore[attr-defined]
+            config.kafka.bootstrap_servers = "new-value"  # type: ignore[attr-defined]  # ty: ignore[invalid-assignment]
 
 
 BASE_TOML = """

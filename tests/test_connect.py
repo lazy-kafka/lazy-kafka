@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -9,6 +10,11 @@ import pytest
 
 from lazy_kafka.config import ConnectConfiguration
 from lazy_kafka.connect import Connect, ConnectionRefusedError, ConnectorData
+
+
+def _mock_client(connect: Connect) -> AsyncMock:
+    """Narrow `Connect._client` to the `AsyncMock` installed by `mock_connect`."""
+    return cast("AsyncMock", connect._client)
 
 
 class TestConnectorData:
@@ -192,11 +198,11 @@ class TestConnectAsync:
                 }
             },
         }
-        mock_connect._client.get.return_value = mock_response
+        _mock_client(mock_connect).get.return_value = mock_response
 
         result = await mock_connect.connectors()
 
-        assert mock_connect._client.get.called
+        assert _mock_client(mock_connect).get.called
         assert len(result) == 2
         assert "test-connector-1" in result
         assert "test-connector-2" in result
@@ -212,12 +218,12 @@ class TestConnectAsync:
             },
         }
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.get.return_value = mock_response
+        _mock_client(mock_connect).get.return_value = mock_response
 
         await mock_connect.connector("test-connector")
 
-        assert mock_connect._client.get.called
-        call_args = mock_connect._client.get.call_args
+        assert _mock_client(mock_connect).get.called
+        call_args = _mock_client(mock_connect).get.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector" in call_args.args[0]
 
@@ -230,12 +236,12 @@ class TestConnectAsync:
             "type": "sink",
         }
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.get.return_value = mock_response
+        _mock_client(mock_connect).get.return_value = mock_response
 
         await mock_connect.connector_status("test-connector")
 
-        assert mock_connect._client.get.called
-        call_args = mock_connect._client.get.call_args
+        assert _mock_client(mock_connect).get.called
+        call_args = _mock_client(mock_connect).get.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector/status" in call_args.args[0]
 
@@ -244,14 +250,14 @@ class TestConnectAsync:
         mock_response = AsyncMock()
         mock_response.json.return_value = {"name": "test-connector"}
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.post.return_value = mock_response
+        _mock_client(mock_connect).post.return_value = mock_response
 
         # connector_create expects name and config as separate parameters
         config = {"config": {}}
         await mock_connect.connector_create("test-connector", config)
 
-        assert mock_connect._client.post.called
-        call_args = mock_connect._client.post.call_args
+        assert _mock_client(mock_connect).post.called
+        call_args = _mock_client(mock_connect).post.call_args
         # URL is passed as first positional argument
         assert "connectors" in call_args.args[0]
 
@@ -259,13 +265,13 @@ class TestConnectAsync:
         """Test connector_update method."""
         mock_response = AsyncMock()
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.put.return_value = mock_response
+        _mock_client(mock_connect).put.return_value = mock_response
 
         config = {"config": {}}
         await mock_connect.connector_update("test-connector", config)
 
-        assert mock_connect._client.put.called
-        call_args = mock_connect._client.put.call_args
+        assert _mock_client(mock_connect).put.called
+        call_args = _mock_client(mock_connect).put.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector/config" in call_args.args[0]
 
@@ -273,12 +279,12 @@ class TestConnectAsync:
         """Test connector_delete method."""
         mock_response = AsyncMock()
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.delete.return_value = mock_response
+        _mock_client(mock_connect).delete.return_value = mock_response
 
         await mock_connect.connector_delete("test-connector")
 
-        assert mock_connect._client.delete.called
-        call_args = mock_connect._client.delete.call_args
+        assert _mock_client(mock_connect).delete.called
+        call_args = _mock_client(mock_connect).delete.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector" in call_args.args[0]
 
@@ -288,12 +294,12 @@ class TestConnectAsync:
         mock_response.json.return_value = {}
         mock_response.raise_for_status = AsyncMock()
         # aconnector_pause uses PUT, not POST
-        mock_connect._client.put.return_value = mock_response
+        _mock_client(mock_connect).put.return_value = mock_response
 
         await mock_connect.connector_pause("test-connector")
 
-        assert mock_connect._client.put.called
-        call_args = mock_connect._client.put.call_args
+        assert _mock_client(mock_connect).put.called
+        call_args = _mock_client(mock_connect).put.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector/pause" in call_args.args[0]
 
@@ -303,12 +309,12 @@ class TestConnectAsync:
         mock_response.json.return_value = {}
         mock_response.raise_for_status = AsyncMock()
         # aconnector_resume uses PUT, not POST
-        mock_connect._client.put.return_value = mock_response
+        _mock_client(mock_connect).put.return_value = mock_response
 
         await mock_connect.connector_resume("test-connector")
 
-        assert mock_connect._client.put.called
-        call_args = mock_connect._client.put.call_args
+        assert _mock_client(mock_connect).put.called
+        call_args = _mock_client(mock_connect).put.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector/resume" in call_args.args[0]
 
@@ -317,11 +323,11 @@ class TestConnectAsync:
         mock_response = AsyncMock()
         mock_response.json.return_value = {}
         mock_response.raise_for_status = AsyncMock()
-        mock_connect._client.post.return_value = mock_response
+        _mock_client(mock_connect).post.return_value = mock_response
 
         await mock_connect.connector_restart("test-connector")
 
-        assert mock_connect._client.post.called
-        call_args = mock_connect._client.post.call_args
+        assert _mock_client(mock_connect).post.called
+        call_args = _mock_client(mock_connect).post.call_args
         # URL is passed as first positional argument
         assert "connectors/test-connector/restart" in call_args.args[0]

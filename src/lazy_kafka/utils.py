@@ -37,6 +37,8 @@ def timestamp_histogram(timestamps: Sequence[str], num_buckets: int = 100) -> li
     if not timestamps:
         return []
     num_buckets = max(1, num_buckets)
+    # All ISO strings originate from `_timestamp_to_str` (always UTC-aware),
+    # so every parsed `datetime` is aware.
     times = sorted(datetime.fromisoformat(ts) for ts in timestamps)
     histogram = [0] * num_buckets
     span = (times[-1] - times[0]).total_seconds()

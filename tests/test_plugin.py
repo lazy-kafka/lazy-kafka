@@ -18,7 +18,8 @@ from lazy_kafka.plugin import (
 )
 
 if TYPE_CHECKING:
-    from textual.widgets import Widget
+    from rich.text import Text
+    from textual.widget import Widget
 
 
 @pytest.fixture(autouse=True)
@@ -52,11 +53,10 @@ class TestRegister:
     def test_register_returns_plugin(self) -> None:
         """Test that register returns the plugin."""
 
-        @register
         class TestPluginClass:
             name = "test-plugin"
             tab_id = "test"
-            tab_label = "Test"
+            tab_label: str | Text = "Test"
             cli_name = None
 
             def build_panel(self, config: Configuration) -> Widget | str:
@@ -72,11 +72,10 @@ class TestRegister:
     def test_register_adds_to_registry(self) -> None:
         """Test that register adds the plugin to the registry."""
 
-        @register
         class TestPluginClass:
             name = "test-registry-plugin"
             tab_id = "test-registry"
-            tab_label = "Test Registry"
+            tab_label: str | Text = "Test Registry"
             cli_name = None
 
             def build_panel(self, config: Configuration) -> Widget | str:
@@ -85,8 +84,8 @@ class TestRegister:
             def build_cli(self) -> Any | None:
                 return None
 
-        # Create an instance to trigger registration
-        TestPluginClass()
+        # Register an instance to add it to the registry
+        register(TestPluginClass())
 
         # Check that the plugin is in the registry
         plugins = list(iter_plugins())
@@ -105,11 +104,10 @@ class TestIterPlugins:
         """Test that iter_plugins yields Plugin instances."""
 
         # Register a test plugin first
-        @register
         class TestIterPluginClass:
             name = "test-iter-plugin"
             tab_id = "test-iter"
-            tab_label = "Test Iter"
+            tab_label: str | Text = "Test Iter"
             cli_name = None
 
             def build_panel(self, config: Configuration) -> str:
@@ -118,8 +116,8 @@ class TestIterPlugins:
             def build_cli(self) -> None:
                 return None
 
-        # Create instance to register
-        TestIterPluginClass()
+        # Register an instance to add it to the registry
+        register(TestIterPluginClass())
 
         plugins = list(iter_plugins())
 

@@ -11,6 +11,7 @@ from lazy_kafka.widgets.registry import SchemaRegistryPanel
 
 if TYPE_CHECKING:
     import typer
+    from rich.text import Text
     from textual.widget import Widget
 
     from lazy_kafka.config import Configuration
@@ -22,9 +23,9 @@ class SchemaRegistryPlugin:
     """Builtin plugin providing the Schema Registry dashboard."""
 
     name = "schema-registry"
-    tab_label = "Schema Registry"
+    tab_label: str | Text = "Schema Registry"
     tab_id = "tab-schema"
-    cli_name = "schema-registry"
+    cli_name: str | None = "schema-registry"
 
     def build_panel(self, config: Configuration) -> Widget | str:
         try:

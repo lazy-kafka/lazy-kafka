@@ -18,6 +18,7 @@ from lazy_kafka.widgets.common import DataTableCursorMixin, DetailsPanelMixin
 from lazy_kafka.widgets.header import AppHeader
 
 if TYPE_CHECKING:
+    from textual.app import ComposeResult
     from textual.timer import Timer
 
 _LOGGER = logging.getLogger(__name__)
@@ -229,7 +230,7 @@ class LogsWidget(DataTableCursorMixin, DetailsPanelMixin, Container, can_focus=T
         """
         self._update_table()
 
-    def compose(self) -> Container.ComposeResult:
+    def compose(self) -> ComposeResult:
         with Container():
             yield Label("Level: DEBUG", id="level-label")
 
@@ -399,7 +400,7 @@ class LogsScreen(Screen):
         super().__init__(*args, **kwargs)
         self._logs_widget: LogsWidget | None = None
 
-    def compose(self) -> Screen.ComposeResult:
+    def compose(self) -> ComposeResult:
         # Get the log_handler and config from the app
         log_handler = getattr(self.app, "log_handler", None)
         config = getattr(self.app, "lazy_kafka_config", None)

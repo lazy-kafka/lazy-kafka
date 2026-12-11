@@ -107,10 +107,6 @@ def instance_for_schema(
             raise ValueError(f"Unsupported schema type {other!r} in: {schema!r}")
 
 
-def latest_schema(client: SchemaRegistryClient, subject: str) -> dict[str, Any]:
-    """Fetch and parse the latest registered schema for `subject`."""
-
-
 def avro_type_to_value_schema(avro_type: Any) -> dict[str, Any]:
     """Normalize an AVRO type node into a generator-compatible schema node.
 
@@ -205,6 +201,8 @@ def latest_value_schema(
     schema usable by `instance_for_schema`.
     """
     registered = client.get_latest_version(subject)
+    if registered.schema.schema_str is None or registered.schema.schema_type is None:
+        raise ValueError(f"{subject} has no registered schema.")
     raw_schema = json.loads(registered.schema.schema_str)
     return registered.schema.schema_type, raw_schema
 
@@ -214,6 +212,12 @@ def delivery_report(err: Any, msg: Any) -> None:
         print(f"Delivery failed: {err}")
         return
     print(f"OK {msg.topic()}[{msg.partition()}] offset {msg.offset()}")
+
+
+def _to_dict(value: object, ctx: SerializationContext) -> dict[str, Any]:
+    """Identity `to_dict` callback: the payload is already a plain `dict`."""
+    assert isinstance(value, dict)
+    return value
 
 
 def main(topic: str = DEFAULT_TOPIC, interval: float = DEFAULT_INTERVAL) -> None:
@@ -231,7 +235,7 @@ def main(topic: str = DEFAULT_TOPIC, interval: float = DEFAULT_INTERVAL) -> None
             serializer = JSONSerializer(
                 json.dumps(raw_schema),
                 registry,
-                lambda value, ctx: value,
+                _to_dict,
                 conf={"auto.register.schemas": False},
             )
         case "AVRO":
@@ -239,7 +243,7 @@ def main(topic: str = DEFAULT_TOPIC, interval: float = DEFAULT_INTERVAL) -> None
             serializer = AvroSerializer(
                 registry,
                 json.dumps(raw_schema),
-                lambda value, ctx: value,
+                _to_dict,
                 conf={"auto.register.schemas": False},
             )
         case other:

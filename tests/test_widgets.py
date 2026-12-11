@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lazy_kafka.registry import Subject
 from lazy_kafka.widgets.registry import (
     CreateDialog,
     DeleteDialog,
@@ -102,7 +103,7 @@ class TestDeleteDialog:
 
     def test_init(self) -> None:
         """Test DeleteDialog initialization."""
-        dialog = DeleteDialog("test-subject", 1)
+        dialog = DeleteDialog(Subject("test-subject"), 1)
         assert dialog.selected_id == "test-subject"
         assert dialog.selected_version == 1
 

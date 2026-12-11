@@ -62,7 +62,7 @@ SPARKLINE_BUCKETS = 100
 """Number of time buckets in the message timestamp distribution sparkline."""
 
 
-class TopicDetailsWidget(WidgetWithDataTable[KafkaMessageId, list[LazyKafkaMessage]]):
+class TopicDetailsWidget(WidgetWithDataTable[KafkaMessageId, LazyKafkaMessage]):
     """Topics widget."""
 
     BORDER_TITLE = "Topics"
@@ -158,4 +158,8 @@ class TopicDetailsWidget(WidgetWithDataTable[KafkaMessageId, list[LazyKafkaMessa
         self, response: list[LazyKafkaMessage], *args, **kwargs
     ) -> dict[KafkaMessageId, LazyKafkaMessage]:
         _LOGGER.debug("response=%r", response)
-        return {i.offset: i for i in response}
+        return {str(i.offset): i for i in response}
+
+    def apply_filter(self, data: LazyKafkaMessage, token: str) -> LazyKafkaMessage:
+        """No-op: `load_data` is overridden and never calls `_visible_rows`."""
+        return data
