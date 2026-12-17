@@ -59,11 +59,10 @@ class TestSubjectDetails:
     def test_subject_details_structure(self) -> None:
         """Test SubjectDetails structure."""
         details: SubjectDetails = {
-            "subject": "test-subject",
+            "subject": Subject("test-subject"),
             "version": 1,
             "id": 123,
             "schema": "{}",
-            "schemaType": "AVRO",
         }
         assert details["subject"] == "test-subject"
         assert details["version"] == 1
@@ -77,7 +76,7 @@ class TestSubjectNew:
         """Test SubjectNew structure."""
         new_subject: SubjectNew = {
             "schema": "{}",
-            "schemaType": "AVRO",
+            "schemaType": SchemaTypes.AVRO,
             "references": [],
         }
         assert new_subject["schema"] == "{}"
@@ -224,7 +223,7 @@ class TestSchemaRegistryAsync:
         subject = Subject("test-subject")
         data: SubjectNew = {
             "schema": "{}",
-            "schemaType": "AVRO",
+            "schemaType": SchemaTypes.AVRO,
         }
         await mock_registry.asubjects_create(subject, data)
 

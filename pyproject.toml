@@ -45,6 +45,7 @@ dev = [
     "mypy == 1.10.*",
     "versioningit>=3.1.2",
     "hypothesis>=6.115,<6.171",
+    "ty>=1.3.0",
 ]
 test = [
     "pytest >= 8.0.0",
@@ -216,6 +217,24 @@ exempt-modules = ["typing", "typing_extensions"]
 mark-parentheses = false
 fixture-parentheses = false
 
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.rules]
+# Using a name that's only conditionally bound is a real bug risk; the
+# default ("ignore") lets it slide.
+possibly-unresolved-reference = "error"
+# Keep `ty: ignore` comments honest — a stale one masks a regression right
+# where we'd otherwise want the checker loudest.
+unused-ignore-comment = "error"
+
+[tool.ty.analysis]
+# Several domain types subclass `str`/`StrEnum` (e.g. `Subject`, `Topic`,
+# `SchemaTypes`); default equality narrowing assumes no subclass overrides
+# `__eq__`, which doesn't hold here. Prefer the sound (if less convenient)
+# behavior.
+strict-equality-semantics = true
 
 [tool.mypy]
 ignore_missing_imports = true

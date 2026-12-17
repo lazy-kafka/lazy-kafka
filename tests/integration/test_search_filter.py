@@ -23,6 +23,10 @@ class Row(NamedTuple):
 
     name: str
 
+    def to_table_values(self) -> tuple[str, ...]:
+        """Satisfy `CanConvertToTable`; unused here (`_populate_rows` iterates directly)."""
+        return tuple(self)
+
 
 class FakeHook:
     """Minimal provider: returns a fixed list of rows."""
@@ -94,7 +98,7 @@ async def test_typing_highlights_all_rows_kept_and_title_updated():
         # …non-matching rows are left untouched.
         assert "[dark_orange]" not in str(table.get_row("beta"))
         # Term is appended to the container title.
-        assert "alp" in panel.border_title
+        assert "alp" in str(panel.border_title)
 
 
 async def test_enter_filters_rows_to_matches():
@@ -131,7 +135,7 @@ async def test_enter_on_empty_search_resets_and_restores_title():
         # …highlight markup is gone…
         assert "[dark_orange]" not in str(table.get_row("beta"))
         # …and the title no longer shows the term.
-        assert "alp" not in panel.border_title
+        assert "alp" not in str(panel.border_title)
 
 
 async def test_toggle_search_bar_off_resets():

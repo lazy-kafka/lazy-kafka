@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Generator
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 
 from textual.reactive import Reactive, reactive
 from textual.widgets import (
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class TopicPanel(WidgetWithDataTable[Topic, TopicMetadata]):
+class TopicPanel(WidgetWithDataTable[Topic, Topic]):
     """Topics widget."""
 
     BORDER_TITLE = "Topics"
@@ -42,11 +42,15 @@ class TopicPanel(WidgetWithDataTable[Topic, TopicMetadata]):
 
     def action_details(self):
         assert self.details is not None
+        # `hook` is declared as `ProviderProtocol[Any, Any]` on the base
+        # class; this widget is always constructed with a `KafkaClient` (see
+        # `__init__`), which has the richer `.config`/`.registry` members.
+        hook_client = cast("KafkaClient", self.hook)
         # Wire a dedicated details client for this topic (registry config and
         # AVRO decoding included) — the widget consumes it as injected.
         hook = KafkaTopicDetailsClient(
-            self.hook.config,
-            registry=getattr(self.hook, "registry", None),
+            hook_client.config,
+            registry=getattr(hook_client, "registry", None),
             topic=self.details.topic,
         )
         self.app.push_screen(TopicDetails(hook=hook, topic=self.details.topic))

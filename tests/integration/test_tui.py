@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock
 
 from textual.widget import Widget
+from textual.widgets import DataTable
 
 if TYPE_CHECKING:
     import pytest
+
+    from lazy_kafka.topic import KafkaClient
 
 from lazy_kafka.__main__ import LazyKafka
 from lazy_kafka.widgets._logs import LogsWidget
@@ -110,7 +113,7 @@ async def test_settings_screen_shows_environment_metadata():
         await pilot.press("S")
         await pilot.pause()
         metadata = app.screen.query_one("#settings-metadata", Static)
-        content = metadata.content
+        content = str(metadata.content)
         assert __version__ in content
         assert importlib.metadata.version("textual") in content
         assert pyplatform.python_version() in content
@@ -139,7 +142,7 @@ async def test_active_profile_is_shown(tmp_path):
         assert label.styles.color == app.current_theme.to_color_system().primary
         await pilot.press("S")
         await pilot.pause()
-        content = app.screen.query_one("#settings-metadata", Static).content
+        content = str(app.screen.query_one("#settings-metadata", Static).content)
         assert "Profile:" in content
         assert "dev" in content
 
@@ -232,7 +235,7 @@ async def test_switch_profile_from_command_palette(tmp_path):
         await pilot.press("S")
         await pilot.pause()
         assert str(app.screen.query_one("#header-profile", Label).content) == "prod"
-        content = app.screen.query_one("#settings-metadata", Static).content
+        content = str(app.screen.query_one("#settings-metadata", Static).content)
         assert "prod" in content
 
 
@@ -297,7 +300,7 @@ async def test_logs_zebra_vim_nav_and_details():
         assert table.cursor_row == 1
 
         # details panel docked at the bottom shows the full message
-        details_panel = app.screen.query_one("SubjectDetails")
+        details_panel = app.screen.query_one("SubjectDetails", SubjectDetails)
         assert details_panel.shown_details == long_message
 
         await pilot.press("k")  # cursor up: row 1 -> 0
@@ -319,7 +322,7 @@ async def test_logs_vim_jump_keys():
     async with app.run_test(size=(120, 20)) as pilot:
         await pilot.press("L")
         await pilot.pause()
-        table = app.screen.query_one("#logs-table")
+        table = app.screen.query_one("#logs-table", DataTable)
 
         await pilot.press("g", "g")
         await pilot.pause()
@@ -374,7 +377,7 @@ async def test_logs_level_column_coloring():
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("L")
         await pilot.pause()
-        table = app.screen.query_one("#logs-table")
+        table = app.screen.query_one("#logs-table", DataTable)
 
         for row, (level, expected_style) in enumerate(
             [("ERROR", "red"), ("INFO", "green"), ("WARNING", "yellow")]
@@ -471,7 +474,11 @@ async def test_topic_panels_fill_available_height(
             return {}
 
     def _fake_build_panel(self, config: Any):
-        return TopicPanel(id=self.tab_id, classes="has-border", hook=_NoopHook())
+        return TopicPanel(
+            id=self.tab_id,
+            classes="has-border",
+            hook=cast("KafkaClient", _NoopHook()),
+        )
 
     # The dashboard mounts a live TopicPanel only when its connection probe
     # succeeds; stub it so this layout test cannot depend on a local broker
@@ -484,8 +491,10 @@ async def test_topic_panels_fill_available_height(
         await pilot.pause()
         from textual.widgets import Tabs
 
+        from lazy_kafka.widgets.switcher import ContentSwitcher
+
         tabs = app.screen.query_one("#tabs", Tabs)
-        switcher = app.screen.query_one("#main-content-switcher")
+        switcher = app.screen.query_one("#main-content-switcher", ContentSwitcher)
 
         screen_region = app.screen.region
         switcher_region = switcher.region

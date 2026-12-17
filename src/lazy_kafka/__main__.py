@@ -6,7 +6,7 @@ import platform
 import sys
 from functools import cached_property, partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 
 from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
@@ -21,8 +21,8 @@ import lazy_kafka
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from textual.css.types import CSSPathType
     from textual.driver import Driver
+    from textual.types import CSSPathType
 from textual.widgets import (
     Label,
     Pretty,
@@ -46,7 +46,8 @@ class SettingsScreen(Screen):
     """Screen to display settings."""
 
     def compose(self) -> ComposeResult:
-        assert self.app.lazy_kafka_config
+        app = cast("LazyKafka", self.app)
+        assert app.lazy_kafka_config
         metadata = Static(
             "\n".join(
                 [
@@ -54,8 +55,8 @@ class SettingsScreen(Screen):
                     f"  [bold]Python:[/]       [green]{platform.python_version()}[/]",
                     f"  [bold]Textual:[/]      [green]{importlib.metadata.version('textual')}[/]",
                     f"  [bold]Platform:[/]     [green]{platform.platform()}[/]",
-                    f"  [bold]Config file:[/]  [yellow]{self.app._configuration_file.absolute()}[/]",
-                    f"  [bold]Profile:[/]      [yellow]{self.app.lazy_kafka_config.profile}[/]",
+                    f"  [bold]Config file:[/]  [yellow]{app._configuration_file.absolute()}[/]",
+                    f"  [bold]Profile:[/]      [yellow]{app.lazy_kafka_config.profile}[/]",
                 ]
             ),
             id="settings-metadata",
@@ -63,7 +64,7 @@ class SettingsScreen(Screen):
         metadata.border_title = "lazy-kafka environment"
         metadata.add_class("has-border")
         yield metadata
-        yield Pretty(self.app.lazy_kafka_config)
+        yield Pretty(app.lazy_kafka_config)
         yield AppHeader()
 
 
@@ -85,6 +86,7 @@ class DashboardScreen(Screen):
         assert hasattr(self.app, "lazy_kafka_config"), (
             "Application failed to load configuration."
         )
+        app = cast("LazyKafka", self.app)
 
         yield AppHeader(show_command_palette=False)
 
@@ -98,7 +100,7 @@ class DashboardScreen(Screen):
         initial = plugins[0].tab_id if plugins else None
         with ContentSwitcher(initial=initial, id="main-content-switcher"):
             for plugin in plugins:
-                result = plugin.build_panel(self.app.lazy_kafka_config)
+                result = plugin.build_panel(app.lazy_kafka_config)
                 yield (
                     Label(result, id=plugin.tab_id)
                     if isinstance(result, str)
@@ -111,7 +113,7 @@ class DashboardScreen(Screen):
         Tab activated handler customized to focus the DataTable component of
         the current tab (this saves a 'Tab' key press).
         """
-        cs: ContentSwitcher = self.query_one("#main-content-switcher")
+        cs = self.query_one("#main-content-switcher", ContentSwitcher)
         cs.current = event.tab.id
         if cs.visible_content is None:
             return

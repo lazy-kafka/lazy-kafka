@@ -75,7 +75,7 @@ class ContentSwitcher(Container):
         """The ID of the initial widget to show."""
         return self._initial
 
-    def _on_mount(self, _: Mount) -> None:  # typing: ignore
+    def _on_mount(self, event: Mount) -> None:
         """Perform the initial setup of the widget once the DOM is ready."""
         initial = self._initial
         with self.app.batch_update():

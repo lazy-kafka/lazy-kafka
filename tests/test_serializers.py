@@ -37,12 +37,18 @@ def _mock_registry_conf() -> MagicMock:
     return conf
 
 
+def _to_dict(obj: object, ctx: object) -> dict:
+    """Identity `to_dict` callback: the test always encodes a plain dict."""
+    assert isinstance(obj, dict)
+    return obj
+
+
 def _register_and_encode():
     """Register AVRO_SCHEMA on a mock registry and encode one sample."""
     from confluent_kafka.schema_registry.avro import AvroSerializer
 
     registry = MockSchemaRegistryClient(dict(REGISTRY_CONF))
-    serializer = AvroSerializer(registry, json.dumps(AVRO_SCHEMA), lambda v, _: v)
+    serializer = AvroSerializer(registry, json.dumps(AVRO_SCHEMA), _to_dict)
     from confluent_kafka.serialization import MessageField, SerializationContext
 
     # AvroSerializer output IS the full Confluent wire message

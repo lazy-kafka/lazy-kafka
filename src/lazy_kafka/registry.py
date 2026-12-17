@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 import logging
-from enum import EnumMeta, StrEnum
+from enum import Enum, EnumMeta, StrEnum
 from functools import partialmethod
-from typing import Any, TypedDict, override
+from typing import Any, NotRequired, TypedDict, override
 
 import httpx
 
@@ -48,9 +48,9 @@ class Subject(str):
 class MetaEnum(EnumMeta):
     """Implement `in` and case-insensitive enum."""
 
-    def __contains__(cls, item):
+    def __contains__(cls, value):
         try:
-            cls(item)
+            cls(value)
         except ValueError:
             return False
         return True
@@ -69,7 +69,7 @@ class MetaEnum(EnumMeta):
             value_upper = value.upper()
             # Try each member's value
             for member in cls:
-                if member.value.upper() == value_upper:
+                if isinstance(member, Enum) and member.value.upper() == value_upper:
                     return member
         # If not found, raise ValueError as normal
         return super().__call__(value, *args, **kwargs)
@@ -96,9 +96,9 @@ class SubjectNew(TypedDict):
 
     schema: str
     schemaType: SchemaTypes
-    references: Any | None
-    metadata: Any | None
-    ruleSet: Any | None
+    references: NotRequired[Any | None]
+    metadata: NotRequired[Any | None]
+    ruleSet: NotRequired[Any | None]
 
 
 class SchemaTypes(StrEnum, metaclass=MetaEnum):
@@ -179,7 +179,7 @@ class SchemaRegistry:
 
     aget_details = asubject_latest
 
-    async def asubjects_delete(self, subject: Subject, version: int):
+    async def asubjects_delete(self, subject: Subject, version: int | None = None):
         return await self._client.delete(url=f"/subjects/{subject}/versions/{version}")
 
     async def aschema_versions(self, subject: Subject):
@@ -204,12 +204,12 @@ async def test_async_api():
     )
     SubjectNew(
         schema=schema,
-        schemaType="JSONSchema",
+        schemaType=SchemaTypes.JSON,
     )
     res = await sr.asubjects_create(
         # TODO remove the dumps form here
-        "other",
-        data={"schema": schema, "schemaType": "JSONSchema"},
+        Subject("other"),
+        data={"schema": schema, "schemaType": SchemaTypes.JSON},
     )
     print(res)
     return res

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -21,6 +21,11 @@ from lazy_kafka.topic import (
     _timestamp_to_str,
     topic_data_to_dict,
 )
+
+
+def _mock_consumer(client: KafkaClient) -> MagicMock:
+    """Narrow `KafkaClient._client` to the `MagicMock` installed by `mock_client`."""
+    return cast("MagicMock", client._client)
 
 
 class TestTimestampToStr:
@@ -144,7 +149,7 @@ class TestTopicMetadata:
         )()
         metadata.__class__ = TopicMetadata
 
-        result = metadata.to_table_values()
+        result = cast("TopicMetadata", metadata).to_table_values()
         assert isinstance(result, dict)
 
 
@@ -171,7 +176,7 @@ class TestKafkaClient:
         partitions = [TopicPartition("test-topic", 0)]
         mock_client.assign(partitions)
         # Should call _client.assign
-        assert mock_client._client.assign.called
+        assert _mock_consumer(mock_client).assign.called
 
     @patch("lazy_kafka.topic.AdminClient")
     def test_list_topics(self, mock_admin: MagicMock, mock_client: KafkaClient) -> None:
@@ -224,7 +229,7 @@ class TestKafkaClient:
     def test_get_watermark_offsets(self, mock_client: KafkaClient) -> None:
         """Test get_watermark_offsets method."""
         partition = TopicPartition("test-topic", 0)
-        mock_client._client.get_watermark_offsets.return_value = (0, 100)
+        _mock_consumer(mock_client).get_watermark_offsets.return_value = (0, 100)
 
         result = mock_client.get_watermark_offsets(partition)
 
@@ -232,10 +237,10 @@ class TestKafkaClient:
 
     def test_poll_no_message(self, mock_client: KafkaClient) -> None:
         """Test poll method when no message is available."""
-        mock_client._client.poll.return_value = None
-        mock_client._client.assignment.return_value = []
+        _mock_consumer(mock_client).poll.return_value = None
+        _mock_consumer(mock_client).assignment.return_value = []
         # position() calls _client.position() which needs to return [] for empty assignment
-        mock_client._client.position.return_value = []
+        _mock_consumer(mock_client).position.return_value = []
 
         with pytest.raises(NoMessagesError):
             mock_client.poll()
@@ -244,11 +249,11 @@ class TestKafkaClient:
         """Test poll method when offset is invalid."""
         from confluent_kafka import OFFSET_INVALID
 
-        mock_client._client.poll.return_value = None
+        _mock_consumer(mock_client).poll.return_value = None
         partition = TopicPartition("test-topic", 0, OFFSET_INVALID)
-        mock_client._client.assignment.return_value = [partition]
+        _mock_consumer(mock_client).assignment.return_value = [partition]
         # position() should return the partition with OFFSET_INVALID
-        mock_client._client.position.return_value = [partition]
+        _mock_consumer(mock_client).position.return_value = [partition]
 
         with pytest.raises(OffsetInvalidError):
             mock_client.poll()
@@ -259,7 +264,7 @@ class TestKafkaClient:
         mock_error = MagicMock()
         mock_error.retriable.return_value = True
         mock_msg.error.return_value = mock_error
-        mock_client._client.poll.return_value = mock_msg
+        _mock_consumer(mock_client).poll.return_value = mock_msg
 
         with pytest.raises(MessageRetriableError):
             mock_client.poll()
@@ -268,7 +273,7 @@ class TestKafkaClient:
         """Test poll method with successful message retrieval."""
         mock_msg = MagicMock(spec=Message)
         mock_msg.error.return_value = None
-        mock_client._client.poll.return_value = mock_msg
+        _mock_consumer(mock_client).poll.return_value = mock_msg
 
         result = mock_client.poll()
         assert result == mock_msg
@@ -306,7 +311,9 @@ class TestKafkaClient:
         """A partition that never yields messages ends the read, bounded."""
         self._prepare_consume(mock_client, [OffsetInvalidError()] * 100)
         assert mock_client.better_consume_n("test-topic", 5) == []
-        assert mock_client.poll.call_count == KafkaClient.MAX_IDLE_POLLS
+        assert (
+            cast("MagicMock", mock_client.poll).call_count == KafkaClient.MAX_IDLE_POLLS
+        )
 
     def test_consume_skips_partitions_without_messages(
         self, mock_client: KafkaClient
@@ -318,13 +325,13 @@ class TestKafkaClient:
             return_value={partition: (72, 72)}
         )
         assert mock_client.better_consume_n("test-topic", 5) == []
-        mock_client.assign.assert_called_once_with([])
-        assert mock_client.poll.call_count == 1
+        cast("MagicMock", mock_client.assign).assert_called_once_with([])
+        assert cast("MagicMock", mock_client.poll).call_count == 1
 
     def test_position(self, mock_client: KafkaClient) -> None:
         """Test position method."""
         partitions = [TopicPartition("test-topic", 0)]
-        mock_client._client.position.return_value = partitions
+        _mock_consumer(mock_client).position.return_value = partitions
 
         result = mock_client.position(partitions)
         assert result == partitions
@@ -332,15 +339,15 @@ class TestKafkaClient:
     def test_step_offset(self, mock_client: KafkaClient) -> None:
         """Test step_offset method."""
         partition = TopicPartition("test-topic", 0, 10)
-        mock_client._client.assignment.return_value = [partition]
+        _mock_consumer(mock_client).assignment.return_value = [partition]
         # position() calls _client.position() which should return the partition with offset
-        mock_client._client.position.return_value = [partition]
-        mock_client._client.seek = MagicMock()
+        _mock_consumer(mock_client).position.return_value = [partition]
+        _mock_consumer(mock_client).seek = MagicMock()
 
         mock_client.step_offset()
 
         # Should have increased offset by 1 and called seek
-        assert mock_client._client.seek.called
+        assert _mock_consumer(mock_client).seek.called
 
     def test_repr(self, mock_client: KafkaClient) -> None:
         """Test KafkaClient string representation."""

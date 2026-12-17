@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Protocol, TypeVar, runtime_checkable
 
 StrLike_co = TypeVar("StrLike_co", covariant=True, bound=str)
@@ -8,6 +9,10 @@ StrLike_co = TypeVar("StrLike_co", covariant=True, bound=str)
 
 @runtime_checkable
 class ProviderProtocol[T, S](Protocol):
-    async def aget_details(self, *args, **kwargs) -> T: ...
+    # Plain (non-`async def`) methods returning `Awaitable[...]`: some
+    # implementers (e.g. `KafkaClient.asubjects`) return an `asyncio.Future`
+    # directly rather than defining a coroutine function, which is awaitable
+    # but not assignable to an `async def`-typed protocol member.
+    def aget_details(self, *args, **kwargs) -> Awaitable[T]: ...
 
-    async def asubjects(self, *args, **kwargs) -> S: ...
+    def asubjects(self, *args, **kwargs) -> Awaitable[S]: ...

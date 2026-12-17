@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     import typer
+    from rich.text import Text
     from textual.widget import Widget
 
     from lazy_kafka.config import Configuration
@@ -38,7 +39,7 @@ class Plugin(Protocol):
     name: str
     """Stable, machine-readable identifier (e.g. ``"core-kafka"``)."""
 
-    tab_label: str
+    tab_label: str | Text
     """Rich-markup label shown on the dashboard tab."""
 
     tab_id: str

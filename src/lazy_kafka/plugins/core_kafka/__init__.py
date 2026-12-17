@@ -12,6 +12,7 @@ from lazy_kafka.widgets.topic import TopicPanel
 
 if TYPE_CHECKING:
     import typer
+    from rich.text import Text
     from textual.widget import Widget
 
     from lazy_kafka.config import Configuration
@@ -23,9 +24,9 @@ class CoreKafkaPlugin:
     """Builtin plugin providing the Kafka topics/messages dashboard."""
 
     name = "core-kafka"
-    tab_label = "Topic"
+    tab_label: str | Text = "Topic"
     tab_id = "tab-topic"
-    cli_name = "kafka"
+    cli_name: str | None = "kafka"
 
     def build_panel(self, config: Configuration) -> Widget | str:
         try:

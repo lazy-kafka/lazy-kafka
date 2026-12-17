@@ -24,9 +24,9 @@ class KafkaConnectPlugin:
     """Builtin plugin providing the Kafka Connect connectors dashboard."""
 
     name = "kafka-connect"
-    tab_label = Text.from_markup(":warning: K-connect")
+    tab_label: str | Text = Text.from_markup(":warning: K-connect")
     tab_id = "tab-connect"
-    cli_name = "connectors"
+    cli_name: str | None = "connectors"
 
     def build_panel(self, config: Configuration) -> Widget | str:
         try:
