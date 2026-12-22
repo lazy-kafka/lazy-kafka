@@ -41,10 +41,10 @@ lazy-kafka = "lazy_kafka.entry_points:lazy_kafka"
 dev = [
     "textual-dev",
     "pre-commit>=3.7,<4.8",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "mypy>=1.10,<2.5",
     "versioningit>=3.1.2",
-    "hypothesis>=6.115,<6.171",
+    "hypothesis>=6.115,<6.175",
     "ty>=1.3.0",
 ]
 test = [
